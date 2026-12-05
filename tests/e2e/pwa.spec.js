@@ -3,7 +3,7 @@ const { test, expect } = require('@playwright/test');
 const { localMode } = require('./helpers');
 
 test.use({ serviceWorkers: 'allow' });
-test.beforeEach(async ({ context }) => { await localMode(context); });
+test.beforeEach(async ({ context }) => { await localMode(context); await context.addInitScript(() => localStorage.setItem('mauno-tour', 'done')); });
 
 test('PWA: manifest ja ikonit kunnossa', async ({ page, request }) => {
   await page.goto('./');

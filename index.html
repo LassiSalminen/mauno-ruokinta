@@ -42,6 +42,15 @@ input:focus,select:focus{outline:none;border-color:var(--pri)}
 .top h1{margin:0;font-size:2rem;font-weight:900;line-height:1}
 .top .breed{font-size:.85rem;font-weight:700;color:var(--muted);margin-left:2px}
 .top .sub{color:var(--muted);font-weight:700;margin-top:6px}
+.top .gear+.gear{margin-left:0}
+.tour{position:fixed;inset:0;z-index:90}
+.tour-spot{position:fixed;border-radius:20px;box-shadow:0 0 0 9999px rgba(20,30,20,.62);transition:all .25s ease;pointer-events:none}
+.tour-box{position:fixed;left:12px;right:12px;max-width:420px;margin:0 auto;background:#fff;border-radius:20px;padding:16px 18px;box-shadow:0 10px 30px rgba(0,0,0,.25);transition:top .25s ease}
+.tour-box h3{margin:0 0 6px;font-size:1.15rem;font-weight:900}
+.tour-box p{margin:0 0 12px;line-height:1.45}
+.tour-nav{display:flex;align-items:center;gap:8px}
+.tour-nav .cnt{color:var(--muted);font-weight:800;font-size:.85rem;margin-right:auto}
+.tour-nav button{padding:10px 14px}
 .top .gear{margin-left:auto;width:46px;height:46px;padding:0;border-radius:50%;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.08);font-size:1.25rem}
 .alert{display:flex;gap:12px;align-items:center;padding:12px 16px;border-radius:16px;margin-bottom:14px;font-weight:700}
 .alert.warn{background:var(--warn-l);color:#8a4a12}
@@ -233,6 +242,7 @@ details.adv summary{font-weight:800;cursor:pointer;color:var(--muted)}
 <header class="top">
   <div id="avatar"></div>
   <div><h1 id="dogName">Koirasi</h1><div class="sub" id="sub">Ladataan…</div></div>
+  <button class="gear" id="btnHelp" aria-label="Ohje" title="Ohje: käy sovellus läpi vaihe vaiheelta">❓</button>
   <button class="gear" id="btnSettings" aria-label="Asetukset" title="Asetukset">⚙️</button>
 </header>
 <div id="alerts"></div>
@@ -305,6 +315,9 @@ details.adv summary{font-weight:800;cursor:pointer;color:var(--muted)}
 </div></div>
 <input type="file" id="fileIn" accept="image/*" hidden>
 
+<div id="tour" class="tour" hidden role="dialog" aria-modal="true" aria-labelledby="tourTitle"><div class="tour-spot" id="tourSpot"></div>
+  <div class="tour-box" id="tourBox"><h3 id="tourTitle"></h3><p id="tourTxt"></p>
+  <div class="tour-nav"><span class="cnt" id="tourCnt"></span><button class="ghost" id="tourSkip">Ohita</button><button class="ghost" id="tourBack">←</button><button class="primary" id="tourNext">Seuraava</button></div></div></div>
 <div id="toast" class="toast" hidden><span id="toastTxt"></span><button id="toastUndo">Kumoa</button></div>
 <div id="modal" class="modal" hidden><div class="modal-box"><h3 id="modalTitle"></h3><form id="modalForm"></form></div></div>
 
@@ -484,6 +497,7 @@ function render(){
   $('foot').textContent = S.local ? '💾 Tiedot tallentuvat vain tähän selaimeen.' : S.db ? '🔄 Tiedot jaetaan kaikille, joilla on muokkausoikeus tähän sivuun.' : '';
   loadNames();
   if(S.cfgLoaded && !c.setupDone && !S.wizShown){ S.wizShown=true; openWizard(false); }
+  else if(S.cfgLoaded && c.setupDone && $('wiz').hidden && !tourSeen() && !S.tourShown){ S.tourShown=true; setTimeout(()=>startTour(), 600); }
 }
 async function loadNames(){ if(!S.user?.profiles) return;
   const ids=[...new Set([...S.feeds,...S.rawlog,...S.notes].map(f=>f.by).filter(id=>id&&!S.asked.has(id)))]; if(!ids.length) return; ids.forEach(i=>S.asked.add(i));
@@ -742,6 +756,42 @@ $('invForm').onsubmit=async e=>{ e.preventDefault(); const f=Object.fromEntries(
   const d={name, unit:f.unit, qty:Math.max(0,parseFloat(f.qty)||0), low:Math.max(0,parseFloat(f.low)||0), icon:iconFor(name), order:Date.now()};
   if(/märkä/i.test(name) && f.unit==='prk') d.link='wet';
   if(await store.setItem(rid(), d)){ $('invForm').reset(); renderInv(); toast(`📦 ${name} lisätty varastoon`); } };
+
+/* ---------- ohjattu kierros (tutorial) ----------
+ * Näytetään automaattisesti kerran per laite käyttöönoton jälkeen; uudelleen ❓-napista. */
+const TOUR = [
+  ['#ring', '👋 Tervetuloa!', () => `Käydään sovellus läpi vaihe vaiheelta. Rengas kertoo, paljonko ${esc(dogName())} saa vielä syödä tänään (kcal). Se täyttyy aterioiden mukaan.`],
+  ['#meals .meal', '🍽️ Ateria annettu?', () => 'Napauta ateriaa, kun olet antanut ruoan – se kirjataan heti ja määrät vähenevät varastosta. Meni väärin? Paina ilmoituksen <b>Kumoa</b>.'],
+  ['#meals .medit', '✏️ Annoitko jotain muuta?', () => 'Kynästä voit kirjata, mitä oikeasti annoit: eri pullat, eri määrä, nappulaa sekaan tai toinen kellonaika.'],
+  ['#dayBar .daybar', '🥩 vai 🥣?', () => 'Unohtuiko sulatus? Valitse päivälle <b>Nappulat</b>, niin lihapulla-ateriat vaihtuvat saman energian nappulamäärään.'],
+  ['#rawCard', '❄️ Lihapullat', () => 'Pakastimen ja jääkaapin pullat pullalajeittain. <b>Ota sulamaan</b>, <b>＋ Pakastimeen</b> ja <b>Korjaa</b> – määrät kiloina tai kappaleina.'],
+  ['.thawcall', '🧊 Sulatusmuistutus', () => 'Tästä näet, montako pullaa huomiseksi pitää ottaa sulamaan. Kun olet ottanut ne, paina <b>Otettu</b>.'],
+  ['#actCard', '🚶 Ulkoilu ja kakat', () => 'Kirjaa lenkit ja kakat. Näet milloin viimeksi oltiin ulkona ja paljonko ulkoilua on loppupäivälle vielä tarpeen.'],
+  ['#kibbleCard', '🥣 Nappulasäkki', () => 'Näyttää paljonko nappulaa on jäljellä ja milloin se loppuu. Uusi säkki lisätään <b>＋ Uusi säkki</b> -napista.'],
+  ['#btnInv', '📦 Varasto', () => 'Namit, luut, märkäruoat ym. Sovellus varoittaa, kun jokin on vähissä. Täältä löytyvät myös ruokien ravintotiedot.'],
+  ['#noteForm', '📝 Muistiinpanot', () => 'Maitohappobakteerit, matolääkkeet, kynsien leikkuu… Pikanapit muistavat, milloin viimeksi.'],
+  ['#list', '📋 Tänään tehty', () => 'Kaikki päivän kirjaukset. ✕ poistaa väärän merkinnän.'],
+  ['#btnSettings', '⚙️ Asetukset', () => `Koiran tiedot ja ateriat. Tämän ohjeen saat uudelleen <b>❓</b>-napista. Hyvää ruokahalua, ${esc(dogName())}! 🐾`],
+];
+let tourI=-1, tourList=[];
+const tourSeen = () => { try{ return localStorage.getItem('mauno-tour')==='done'; }catch(e){ return true; } };
+const visibleEl = sel => { const el=document.querySelector(sel); if(!el) return null; const r=el.getBoundingClientRect(); return r.width>0 && r.height>0 && !el.closest('[hidden]') ? el : null; };
+function startTour(){ if(!$('wiz').hidden) return; closeModal(); tourList=TOUR.filter(t=>visibleEl(t[0])); if(!tourList.length) return;
+  $('tour').hidden=false; tourI=0; drawTour(); }
+function endTour(){ $('tour').hidden=true; tourI=-1; try{ localStorage.setItem('mauno-tour','done'); }catch(e){} }
+function drawTour(){ const [sel,title,txt]=tourList[tourI], el=visibleEl(sel); if(!el) return tourStep(1);
+  $('tourTitle').textContent=title; $('tourTxt').innerHTML=txt(); $('tourCnt').textContent=`${tourI+1} / ${tourList.length}`;
+  $('tourBack').hidden=tourI===0; $('tourNext').textContent=tourI===tourList.length-1?'Valmis 🐾':'Seuraava';
+  el.scrollIntoView({block:el.offsetHeight>innerHeight*.45?'start':'center', behavior:'instant'}); placeTour(); $('tourNext').focus({preventScroll:true}); }
+function placeTour(){ if(tourI<0) return; const el=visibleEl(tourList[tourI][0]); if(!el) return; const r=el.getBoundingClientRect(), pad=6, vh=innerHeight;
+  Object.assign($('tourSpot').style,{left:(r.left-pad)+'px',top:(r.top-pad)+'px',width:(r.width+pad*2)+'px',height:(r.height+pad*2)+'px'});
+  const box=$('tourBox'), bh=box.offsetHeight, below=r.bottom+pad+12, above=r.top-pad-12-bh;
+  box.style.top = (below+bh<=vh-8 ? below : above>=8 ? above : Math.max(8, vh-bh-8)) + 'px'; }
+function tourStep(d){ const n=tourI+d; if(n<0) return; if(n>=tourList.length) return endTour(); tourI=n; drawTour(); }
+$('tourNext').onclick=()=>tourStep(1); $('tourBack').onclick=()=>tourStep(-1); $('tourSkip').onclick=endTour;
+$('btnHelp').onclick=startTour;
+addEventListener('resize', placeTour); addEventListener('scroll', placeTour, {passive:true});
+document.addEventListener('keydown', e=>{ if(tourI<0) return; if(e.key==='Escape') endTour(); if(e.key==='ArrowRight') tourStep(1); if(e.key==='ArrowLeft') tourStep(-1); });
 
 /* ---------- käyttöönotto ---------- */
 let D=null, step=0, editMode=false;

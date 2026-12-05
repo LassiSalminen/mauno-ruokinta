@@ -37,7 +37,7 @@ for (const [file, viewport] of [['docs/mobiili.png', { width: 390, height: 1100 
   await ctx.route('**/src/firebase-config.js', r => r.fulfill({ contentType: 'text/javascript', body: "window.FIREBASE_CONFIG={apiKey:''};" }));
   const page = await ctx.newPage();
   await page.clock.setFixedTime(NOW);
-  await page.addInitScript(d => localStorage.setItem('koira-ruokinta-v1', JSON.stringify(d)), data);
+  await page.addInitScript(d => { localStorage.setItem('koira-ruokinta-v1', JSON.stringify(d)); localStorage.setItem('mauno-tour', 'done'); }, data);
   await page.goto(URL);
   await page.waitForTimeout(800);
   await page.screenshot({ path: file });

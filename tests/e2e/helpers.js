@@ -9,10 +9,11 @@ async function localMode(target) {
   await target.route('**/src/firebase-config.js', r => r.fulfill({ contentType: 'text/javascript', body: LOCAL_CONFIG }));
 }
 
-async function prepare(page, time = NOON) {
+async function prepare(page, time = NOON, opts = {}) {
   await localMode(page);
   await page.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort()); // ei ulkoisia fontteja testeissä
   await page.clock.setFixedTime(time);
+  if (opts.tour !== true) await page.addInitScript(() => { if (!localStorage.getItem('mauno-tour')) localStorage.setItem('mauno-tour', 'done'); }); // ohjattu kierros ei peitä muita testejä
 }
 
 /**

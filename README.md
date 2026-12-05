@@ -16,6 +16,7 @@ Mauno-cockerspanielin ruokinnan seurantasovellus. Toimii puhelimessa asennettava
 - **Seka-ateria:** samalla aterialla lihapullia ja nappulaa. Raakaosuus vähenee jääkaapista ja nappulaosuus säkistä.
 - **Ruoat (📦 Varasto → 📚 Ruoat ja ravintotiedot):** ruokien tiedot tulevat tiedostosta [`data/ruoat.json`](data/ruoat.json): energia, pullan paino, proteiini, rasva, Ca, P ja vertailu FEDIAF-minimeihin per 1000 kcal. Arvioidut arvot on merkitty *arvio*-merkillä. Jos pullan paino puuttuu (MUSH), sovellus kysyy sen kerran ja tallentaa vastauksen.
 - **Enimmäisosuus:** jos ruoalla on `max_osuus_energiasta` (kalkkunan jauheliha 15 %), etusivulla näkyy varoitus, kun päivän osuus ylittyy.
+- **Ohjattu kierros (❓):** sovellus käydään läpi vaihe vaiheelta korostamalla kukin osa. Kierros alkaa itsestään kerran jokaisella laitteella (esim. kun Annika avaa sovelluksen ensimmäistä kertaa), ja sen saa uudelleen ❓-napista.
 - **Ateriakirjaus yhdellä napautuksella**, tuplaruokinnan esto ja kumoa-toiminto. Aterian ✏️-napista voi kirjata, mitä oikeasti annettiin (pullalaji, kpl, nappulaa g/dl, kellonaika).
 - **Kuivaruoka:** säkin ennuste kulutuksen perusteella ja varoitus ennen loppumista.
 - **Lihapullat ruoittain:** jokaiselle pullalajille omat pakastin- ja jääkaappimäärät. Sulamaan ottaminen, pakastimeen lisääminen ja korjaus valitsevat pullalajin, ja määrät voi syöttää kiloina tai kappaleina. Muistutus ottaa huomisen pullat sulamaan.

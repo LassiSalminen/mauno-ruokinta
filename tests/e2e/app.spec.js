@@ -347,3 +347,38 @@ test('17. ulkoilu ja kakat: viimeksi, tänään ja loppupäivän arvio', async (
   await page.reload();
   await expect(page.locator('#alerts')).toContainText('ei ole ollut ulkona 7 tuntiin');
 });
+
+test('18. ohjattu kierros: näkyy kerran käyttöönoton jälkeen ja ❓-napista', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await onboard(page);
+  // Laite, jolla kierrosta ei ole vielä nähty (esim. Annikan puhelin) → kierros alkaa itsestään
+  await page.evaluate(() => localStorage.setItem('mauno-tour', 'new'));
+  await page.reload();
+  await expect(page.locator('#tour')).toBeVisible();
+  await expect(page.locator('#tourTitle')).toHaveText('👋 Tervetuloa!');
+  await expect(page.locator('#tourTxt')).toContainText('Mauno');
+  const total = Number((await page.locator('#tourCnt').textContent()).split('/')[1]);
+  expect(total).toBe(12);
+  await page.click('#tourNext');
+  await expect(page.locator('#tourTitle')).toHaveText('🍽️ Ateria annettu?');
+  await page.click('#tourBack');
+  await expect(page.locator('#tourTitle')).toHaveText('👋 Tervetuloa!');
+  for (let i = 1; i < total; i++) {
+    await page.click('#tourNext');
+    const w = await page.evaluate(() => document.documentElement.scrollWidth);
+    expect(w).toBeLessThanOrEqual(390);
+  }
+  await expect(page.locator('#tourTitle')).toHaveText('⚙️ Asetukset');
+  await expect(page.locator('#tourNext')).toHaveText('Valmis 🐾');
+  await page.click('#tourNext');
+  await expect(page.locator('#tour')).toBeHidden();
+  // Ei näy uudelleen latauksen jälkeen
+  await page.reload();
+  await page.waitForTimeout(900);
+  await expect(page.locator('#tour')).toBeHidden();
+  // ❓ avaa uudelleen, Ohita sulkee
+  await page.click('#btnHelp');
+  await expect(page.locator('#tour')).toBeVisible();
+  await page.click('#tourSkip');
+  await expect(page.locator('#tour')).toBeHidden();
+});
