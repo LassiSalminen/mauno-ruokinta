@@ -65,6 +65,7 @@ for (const r of due) {
     webpush: { headers: { Urgency: 'high', TTL: String(6 * 3600) } },
   });
   console.log(`${r.key}: ${res.successCount}/${tokens.length} lähetetty`);
+  res.responses.forEach((x, i) => { if (!x.success) console.log(`  token ${i + 1}: ${x.error?.code} – ${x.error?.message}`); });
 
   // Siivoa vanhentuneet tokenit
   const dead = res.responses.map((x, i) => (!x.success && /registration-token-not-registered|invalid-registration-token|invalid-argument/.test(x.error?.code || '')) ? tokens[i] : null).filter(Boolean);
