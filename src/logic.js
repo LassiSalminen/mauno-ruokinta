@@ -19,33 +19,44 @@
 
   /* ---------- ateriasuunnitelma ---------- */
   const planOf = (c,i) => ({...PLAN0, ...((c.plan||[])[i]||{})});
-  const slotGOf = (c,p) => p.type==='raaka' ? p.n*(c.pullaG||50) : p.type==='markä' ? (p.wunit==='prk' ? Math.round(p.cans*(c.canG||400)) : p.wg) : p.unit==='dl' ? Math.round(p.dl*(c.gPerDl||40)) : p.g;
+  /* Ateriatyypit: kuiva (g/dl), markä (g/prk), raaka (lihapullat kpl) ja seka (lihapullat kpl + kuivaruoka g/dl). */
+  const hasRawP = p => p.type==='raaka' || p.type==='seka';
+  const hasKibP = p => p.type==='kuiva' || p.type==='seka';
+  const kibGOfP = (c,p) => hasKibP(p) ? (p.unit==='dl' ? Math.round(p.dl*(c.gPerDl||40)) : p.g) : 0;
+  const rawGOfP = (c,p) => hasRawP(p) ? p.n*(c.pullaG||50) : 0;
+  const slotGOf = (c,p) => p.type==='markä' ? (p.wunit==='prk' ? Math.round(p.cans*(c.canG||400)) : p.wg) : rawGOfP(c,p) + kibGOfP(c,p);
   /* ---------- energia: päiväannos lasketaan kuivaruoaksi muutettuna ----------
    * 100 g raakaruokaa tai märkäruokaa sisältää paljon vähemmän energiaa kuin 100 g kuivaruokaa,
    * joten jokainen ruokamäärä muutetaan "kuivaruokagrammoiksi" energiasisällön (kcal/100 g) suhteessa. */
   const kcalOf = (c,type) => type==='raaka' ? (c.kcalRaw||DEF.kcalRaw) : type==='markä' ? (c.kcalWet||DEF.kcalWet) : (c.kcalKib||DEF.kcalKib);
   const eqFactor = (c,type) => kcalOf(c,type) / kcalOf(c,'kuiva');
   const feedType = f => f.raw ? 'raaka' : f.wet ? 'markä' : 'kuiva';
-  const feedEq = (c,f) => Math.round(f.g * eqFactor(c, feedType(f)));
-  const feedKcal = (c,f) => f.g * kcalOf(c, feedType(f)) / 100;
+  /** Kirjauksen kuivaruokaosuus (g): puhdas kuivaruoka-ateria tai seka-aterian `kib`-kenttä. */
+  const kibGOfF = f => f.raw || f.wet ? (f.kib||0) : f.g;
+  /** Kirjauksen grammat ruokatyypeittäin. */
+  const partsOfF = f => { const k=kibGOfF(f); return f.wet ? {markä:f.g} : f.raw ? {raaka:f.g-k, kuiva:k} : {kuiva:f.g}; };
+  const sumParts = (c,parts,fn) => Object.entries(parts).reduce((a,[t,g])=>a+fn(t,g),0);
+  const feedEq = (c,f) => Math.round(sumParts(c, partsOfF(f), (t,g)=>g*eqFactor(c,t)));
+  const feedKcal = (c,f) => sumParts(c, partsOfF(f), (t,g)=>g*kcalOf(c,t)/100);
+  const slotEqOf = (c,p) => p.type==='markä' ? slotGOf(c,p)*eqFactor(c,'markä') : rawGOfP(c,p)*eqFactor(c,'raaka') + kibGOfP(c,p);
   function slotsOf(c){ const n=Math.max(1,Math.min(4,c.meals|0)), t=c.mealTimes||[];
-    return SLOT_NAMES[n].map(([ic,name],i)=>{ const p=planOf(c,i), g=slotGOf(c,p); return {ic,name,time:t[i]||DEF_TIMES[n][i],p,g,eq:Math.round(g*eqFactor(c,p.type))}; }); }
+    return SLOT_NAMES[n].map(([ic,name],i)=>{ const p=planOf(c,i), g=slotGOf(c,p); return {ic,name,time:t[i]||DEF_TIMES[n][i],p,g,eq:Math.round(slotEqOf(c,p))}; }); }
   /* ---------- päiväkohtainen valinta: nappulapäivä ----------
    * cfg.dayTypes = {'2026-12-05':'kuiva'}: sinä päivänä lihapulla-ateriat korvataan
    * energialtaan vastaavalla määrällä kuivaruokaa (esim. kun sulatus unohtui). */
   const dayType = (c,t) => ((c.dayTypes||{})[ymd(t)]) || null;
   function slotsFor(c,t){ const sl=slotsOf(c); if(dayType(c,t)!=='kuiva') return sl;
     const kib=sl.find(s=>s.p.type==='kuiva'), unit=kib ? kib.p.unit : 'g', gdl=c.gPerDl||40;
-    return sl.map(s=>{ if(s.p.type!=='raaka') return s;
+    return sl.map(s=>{ if(!hasRawP(s.p)) return s;
       const p={...s.p, type:'kuiva', unit, g:Math.max(1,Math.round(s.eq)), dl:Math.max(.1,Math.round(s.eq/gdl*10)/10)};
       return {...s, p, g:slotGOf(c,p), eq:slotGOf(c,p), swapped:true}; }); }
-  const rawPerDayFor = (c,t) => slotsFor(c,t).filter(s=>s.p.type==='raaka').reduce((a,s)=>a+s.p.n,0);
+  const rawPerDayFor = (c,t) => slotsFor(c,t).filter(s=>hasRawP(s.p)).reduce((a,s)=>a+s.p.n,0);
   /** Poistaa yli 2 viikkoa vanhat päivävalinnat. */
   function pruneDayTypes(dt,now){ const out={}, lim=ymd(now-14*DAY); for(const k in (dt||{})) if(k>=lim) out[k]=dt[k]; return out; }
-  const hasRawC = c => slotsOf(c).some(s=>s.p.type==='raaka');
-  const hasKibC = c => slotsOf(c).some(s=>s.p.type==='kuiva');
-  const rawPerDayC = c => slotsOf(c).filter(s=>s.p.type==='raaka').reduce((a,s)=>a+s.p.n,0);
-  const kibPerDayC = c => slotsOf(c).filter(s=>s.p.type==='kuiva').reduce((a,s)=>a+s.g,0);
+  const hasRawC = c => slotsOf(c).some(s=>hasRawP(s.p));
+  const hasKibC = c => slotsOf(c).some(s=>hasKibP(s.p));
+  const rawPerDayC = c => slotsOf(c).filter(s=>hasRawP(s.p)).reduce((a,s)=>a+s.p.n,0);
+  const kibPerDayC = c => slotsOf(c).reduce((a,s)=>a+kibGOfP(c,s.p),0);
   const dailyOf = c => c.dailyG || slotsOf(c).reduce((a,s)=>a+s.eq,0);
 
   /* ---------- laskenta ---------- */
@@ -55,10 +66,10 @@
   /** Tänään syöty kuivaruoaksi muutettuna (g). */
   const foodToday = (st,now) => { const c=cfgOf(st); return todayFeeds(st,now).reduce((a,f)=>a+feedEq(c,f),0); };
   const kcalToday = (st,now) => { const c=cfgOf(st); return Math.round(todayFeeds(st,now).reduce((a,f)=>a+feedKcal(c,f),0)); };
-  function stockG(st){ const b=st.base; if(!b) return null; return b.g - (st.feeds||[]).filter(f=>isKib(f) && f.t>b.t).reduce((a,f)=>a+f.g,0); }
-  function kibRate(st,now){ const t0=dayStart(now), foods=(st.feeds||[]).filter(isKib), fb=kibPerDayC(cfgOf(st))||100; if(!foods.length) return fb;
+  function stockG(st){ const b=st.base; if(!b) return null; return b.g - (st.feeds||[]).filter(f=>!isTreat(f) && f.t>b.t).reduce((a,f)=>a+kibGOfF(f),0); }
+  function kibRate(st,now){ const t0=dayStart(now), foods=(st.feeds||[]).filter(f=>!isTreat(f) && kibGOfF(f)>0), fb=kibPerDayC(cfgOf(st))||100; if(!foods.length) return fb;
     const start=Math.max(dayStart(Math.min(...foods.map(f=>f.t))), t0-14*DAY), days=Math.round((t0-start)/DAY);
-    if(days<3) return fb; const v=foods.filter(f=>f.t>=start&&f.t<t0).reduce((a,f)=>a+f.g,0)/days; return v>0?v:fb; }
+    if(days<3) return fb; const v=foods.filter(f=>f.t>=start&&f.t<t0).reduce((a,f)=>a+kibGOfF(f),0)/days; return v>0?v:fb; }
   function rawState(st,now){ const b=st.rawBase; if(!b) return null; const th=(cfgOf(st).thawH||12)*HOUR;
     let fz=b.freezer, fr=b.fridge; const pend=[];
     for(const e of (st.rawlog||[])){ if(e.t<=b.t) continue; if(e.kind==='add') fz+=e.n; if(e.kind==='thaw'){ fz-=e.n; fr+=e.n; if(e.t+th>now) pend.push(e); } }
@@ -68,7 +79,7 @@
     return {fz,fr,ready,thawing,nextReady}; }
   /** Montako lihapullaa pitää vielä ottaa sulamaan, jotta loppupäivä + huominen riittävät. */
   function rawNeed(st,now){ const rs=rawState(st,now); if(!rs) return null; const c=cfgOf(st), tf=todayFeeds(st,now);
-    const leftToday = slotsFor(c,now).reduce((a,s,i)=>a + (s.p.type==='raaka' && !tf.find(f=>f.slot===i) ? s.p.n : 0),0);
+    const leftToday = slotsFor(c,now).reduce((a,s,i)=>a + (hasRawP(s.p) && !tf.find(f=>f.slot===i) ? s.p.n : 0),0);
     return Math.max(0, leftToday + rawPerDayFor(c, dayStart(now)+DAY+HOUR*12) - rs.fr); }
 
   /* ---------- muistutukset (GitHub Actions -lähettäjä) ---------- */
@@ -93,7 +104,7 @@
       if(lines.length) out.push({key:`daily-${day}`, title:'📦 Varastot vähissä', body:lines.join('\n')}); }
     return out; }
 
-  const api = {DAY,HOUR,DEF_TIMES,SLOT_NAMES,DEF,PLAN0,dayStart,cfgOf,planOf,slotGOf,slotsOf,hasRawC,hasKibC,rawPerDayC,kibPerDayC,dailyOf,dayType,slotsFor,rawPerDayFor,pruneDayTypes,kcalOf,eqFactor,feedType,feedEq,feedKcal,kcalToday,
+  const api = {DAY,HOUR,DEF_TIMES,SLOT_NAMES,DEF,PLAN0,dayStart,cfgOf,planOf,slotGOf,slotsOf,hasRawC,hasKibC,rawPerDayC,kibPerDayC,dailyOf,hasRawP,hasKibP,kibGOfP,rawGOfP,kibGOfF,dayType,slotsFor,rawPerDayFor,pruneDayTypes,kcalOf,eqFactor,feedType,feedEq,feedKcal,kcalToday,
     isTreat,isKib,todayFeeds,foodToday,stockG,kibRate,rawState,rawNeed,reminders,ymd};
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.MaunoLogic = api;
 })(typeof self !== 'undefined' ? self : this);

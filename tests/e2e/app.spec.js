@@ -197,3 +197,22 @@ test('9. nappulapäivä: unohtunut sulatus → lihapullat vaihtuvat nappulaan', 
   await page.reload();
   await expect(page.locator('[data-day="today"][data-v="kuiva"]')).toHaveClass(/on/);
 });
+
+test('10. seka-ateria: lihapullat ja nappula samalla aterialla', async ({ page }) => {
+  await onboard(page);
+  await page.click('#btnSettings');
+  for (let i = 0; i < 6 && !(await page.locator('#wizBody h2', { hasText: 'jaetaan' }).count()); i++) await page.click('#wizNext');
+  await page.click('[data-type="seka"][data-i="1"]');
+  await page.fill('[data-amt="1"]', '2');
+  await page.click('[data-unit="g"][data-i="1"]');
+  await page.fill('[data-kib="1"]', '40');
+  while (await page.locator('#wizNext').textContent() !== 'Tallenna') await page.click('#wizNext');
+  await page.click('#wizNext');
+  await expect(page.locator('#wiz')).toBeHidden();
+  await expect(meal(page, 1)).toContainText('2 kpl + 40 g');
+  await meal(page, 1).click();
+  await expect(toast(page)).toContainText('Iltaruoka kirjattu');
+  await expect(page.locator('#list')).toContainText('2 kpl + 40 g');
+  expect(await page.evaluate(() => stockG())).toBe(4960);
+  expect(await page.evaluate(() => rawState().fr)).toBe(0);
+});

@@ -91,3 +91,22 @@ test('nappulapäivä: lihapullat korvataan kuivaruoalla eikä huomiseksi sulatet
   assert.equal(L.reminders(st, now).filter(r => r.key.startsWith('thaw')).length, 0);
   assert.deepEqual(Object.keys(L.pruneDayTypes({ '2026-10-01': 'kuiva', '2026-11-15': 'kuiva' }, now)), ['2026-11-15']);
 });
+
+test('seka-ateria: lihapullat + nappula samalla aterialla', () => {
+  const c = { ...cfg, kcalKib: 370, kcalRaw: 160, plan: [{ type: 'kuiva', unit: 'dl', dl: 2 }, { type: 'seka', n: 2, unit: 'g', g: 40 }] };
+  const sl = L.slotsOf(L.cfgOf({ cfg: c }));
+  assert.equal(sl[1].g, 140);
+  assert.equal(sl[1].eq, Math.round(100 * 160 / 370 + 40));
+  assert.ok(L.hasRawC(c) && L.hasKibC(c));
+  assert.equal(L.rawPerDayC(c), 2);
+  assert.equal(L.kibPerDayC(c), 120);
+  const f = { t: at('2026-11-16', '17:10'), g: 140, raw: 2, kib: 40, slot: 1 };
+  const st = base({ cfg: { ...c, setupDone: true }, base: { g: 5000, t: 0 }, rawBase: { freezer: 20, fridge: 4, t: 0 }, feeds: [f] });
+  assert.equal(L.stockG(st), 4960);
+  assert.equal(L.rawState(st, at('2026-11-16', '18:00')).fr, 2);
+  assert.equal(L.foodToday(st, at('2026-11-16', '18:00')), Math.round(100 * 160 / 370 + 40));
+  // nappulapäivänä seka-ateria muuttuu kokonaan kuivaruoaksi
+  const kib = L.slotsFor({ ...c, dayTypes: { '2026-11-16': 'kuiva' } }, at('2026-11-16', '12:00'))[1];
+  assert.equal(kib.p.type, 'kuiva');
+  assert.ok(Math.abs(kib.g - sl[1].eq) <= 2); // desilitroiksi pyöristettynä (aamun yksikkö dl)
+});

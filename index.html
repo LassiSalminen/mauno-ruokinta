@@ -285,27 +285,32 @@ const pawSvg = '<svg viewBox="0 0 24 24"><use href="#paw"/></svg>';
 const pl = n => n===1 ? 'lihapulla' : 'lihapullaa';
 
 /* ---------- ateriasuunnitelma ---------- */
-const TYPES = {kuiva:'🥣 Kuiva', markä:'🥫 Märkä', raaka:'🥩 Raaka'}, TYPE_IC = {kuiva:'🥣', markä:'🥫', raaka:'🥩'};
-const UNITS = {kuiva:['g','dl'], markä:['g','prk'], raaka:['kpl']};
-const curUnit = p => p.type==='raaka' ? 'kpl' : p.type==='markä' ? p.wunit : p.unit;
-const getAmt = p => p.type==='raaka' ? p.n : p.type==='markä' ? (p.wunit==='prk'?p.cans:p.wg) : (p.unit==='dl'?p.dl:p.g);
-function setAmt(p,v){ if(p.type==='raaka') p.n=v; else if(p.type==='markä'){ if(p.wunit==='prk') p.cans=v; else p.wg=v; } else if(p.unit==='dl') p.dl=v; else p.g=v; }
-function setUnit(p,u){ if(p.type==='markä') p.wunit=u; else if(p.type==='kuiva') p.unit=u; }
+const TYPES = {kuiva:'🥣 Kuiva', markä:'🥫 Märkä', raaka:'🥩 Raaka', seka:'🥩+🥣 Seka'}, TYPE_IC = {kuiva:'🥣', markä:'🥫', raaka:'🥩', seka:'🥩'};
+const UNITS = {kuiva:['g','dl'], markä:['g','prk'], raaka:['kpl'], seka:['g','dl']};
+const curUnit = p => p.type==='raaka'||p.type==='seka' ? 'kpl' : p.type==='markä' ? p.wunit : p.unit;
+const kibAmt = p => p.unit==='dl' ? p.dl : p.g;
+const kibTxt = p => p.unit==='dl' ? `${nf(p.dl)} dl` : `${p.g} g`;
+const getAmt = p => p.type==='raaka'||p.type==='seka' ? p.n : p.type==='markä' ? (p.wunit==='prk'?p.cans:p.wg) : (p.unit==='dl'?p.dl:p.g);
+function setAmt(p,v){ if(p.type==='raaka'||p.type==='seka') p.n=v; else if(p.type==='markä'){ if(p.wunit==='prk') p.cans=v; else p.wg=v; } else if(p.unit==='dl') p.dl=v; else p.g=v; }
+function setUnit(p,u){ if(p.type==='markä') p.wunit=u; else if(p.type==='kuiva'||p.type==='seka') p.unit=u; }
+function setKib(p,v){ if(p.unit==='dl') p.dl=v; else p.g=v; }
 const r1 = v => Math.max(.1, Math.round(v*10)/10), r0 = v => Math.max(1, Math.round(v));
-function split(p){ const c=D, share=(c.dailyG||180)/c.meals/L.eqFactor(c,p.type); const u=curUnit(p);
+function split(p){ const c=D;
+  if(p.type==='seka'){ const half=(c.dailyG||180)/c.meals/2; p.n=r0(half/L.eqFactor(c,'raaka')/(c.pullaG||50)); setKib(p, p.unit==='dl' ? r1(half/(c.gPerDl||40)) : r0(half)); return; }
+  const share=(c.dailyG||180)/c.meals/L.eqFactor(c,p.type); const u=curUnit(p);
   setAmt(p, u==='kpl' ? r0(share/(c.pullaG||50)) : u==='dl' ? r1(share/(c.gPerDl||40)) : u==='prk' ? Math.max(.25, Math.round(share/(c.canG||400)*4)/4) : r0(share)); }
 function splitAll(){ D.plan.forEach(split); }
 function extraFields(){ const sl=slotsOf(D); let h='';
-  if(sl.some(s=>s.p.type==='raaka')) h+=`<label class="f sec">Yhden lihapullan paino (g)<input id="wPullaG" type="number" min="1" inputmode="numeric" value="${D.pullaG}"></label>`;
-  if(sl.some(s=>s.p.type==='kuiva'&&s.p.unit==='dl') && D.dailyUnit!=='dl') h+=`<label class="f sec">Paljonko 1 dl kuivaruokaa painaa (g)?<input id="wGdl2" type="number" min="1" inputmode="numeric" value="${D.gPerDl}"></label>`;
+  if(sl.some(s=>L.hasRawP(s.p))) h+=`<label class="f sec">Yhden lihapullan paino (g)<input id="wPullaG" type="number" min="1" inputmode="numeric" value="${D.pullaG}"></label>`;
+  if(sl.some(s=>L.hasKibP(s.p)&&s.p.unit==='dl') && D.dailyUnit!=='dl') h+=`<label class="f sec">Paljonko 1 dl kuivaruokaa painaa (g)?<input id="wGdl2" type="number" min="1" inputmode="numeric" value="${D.gPerDl}"></label>`;
   if(sl.some(s=>s.p.type==='markä'&&s.p.wunit==='prk')) h+=`<label class="f sec">Yhden purkin / pussin koko (g)<input id="wCanG" type="number" min="1" inputmode="numeric" value="${D.canG}"></label>`;
   if(sl.some(s=>s.p.type!=='kuiva')){
-    const k=[['kuiva','wKcalKib','kcalKib','Kuivaruoka'],['markä','wKcalWet','kcalWet','Märkäruoka'],['raaka','wKcalRaw','kcalRaw','Raakaruoka']].filter(([t])=>t==='kuiva'||sl.some(s=>s.p.type===t));
+    const k=[['kuiva','wKcalKib','kcalKib','Kuivaruoka'],['markä','wKcalWet','kcalWet','Märkäruoka'],['raaka','wKcalRaw','kcalRaw','Raakaruoka']].filter(([t])=>t==='kuiva'||sl.some(s=>s.p.type===t||(t==='raaka'&&s.p.type==='seka')));
     h+=`<div class="sec"><div class="lbl">Energiasisältö (kcal / 100 g)</div><p class="note" style="margin:2px 0 6px">Eri ruoissa on eri määrä energiaa: 100 g raakaruokaa vastaa vain noin 40 g kuivaruokaa. Tarkat arvot löytyvät pakkauksesta.</p>
       <div class="kcal-grid">${k.map(([t,id,key,l])=>`<label class="f">${TYPE_IC[t]} ${l}<input id="${id}" type="number" min="1" inputmode="numeric" value="${D[key]}"></label>`).join('')}</div></div>`; }
   return h; }
-const amtOf = p => p.type==='raaka' ? `${p.n} ${pl(p.n)}` : p.type==='markä' ? (p.wunit==='prk' ? `${nf(p.cans,2)} prk märkäruokaa` : `${p.wg} g märkäruokaa`) : (p.unit==='dl' ? `${nf(p.dl)} dl` : `${p.g} g`)+' kuivaruokaa';
-const badgeOf = p => p.type==='raaka' ? `${p.n} kpl` : p.type==='markä' ? (p.wunit==='prk' ? `${nf(p.cans,2)} prk` : `${p.wg} g`) : (p.unit==='dl' ? `${nf(p.dl)} dl` : `${p.g} g`);
+const amtOf = p => p.type==='seka' ? `${p.n} ${pl(p.n)} + ${kibTxt(p)} kuivaruokaa` : p.type==='raaka' ? `${p.n} ${pl(p.n)}` : p.type==='markä' ? (p.wunit==='prk' ? `${nf(p.cans,2)} prk märkäruokaa` : `${p.wg} g märkäruokaa`) : (p.unit==='dl' ? `${nf(p.dl)} dl` : `${p.g} g`)+' kuivaruokaa';
+const badgeOf = p => p.type==='seka' ? `${p.n} kpl + ${kibTxt(p)}` : p.type==='raaka' ? `${p.n} kpl` : p.type==='markä' ? (p.wunit==='prk' ? `${nf(p.cans,2)} prk` : `${p.wg} g`) : (p.unit==='dl' ? `${nf(p.dl)} dl` : `${p.g} g`);
 const slots = () => L.slotsFor(cfg(), Date.now());
 const tomorrowT = () => dayStart(Date.now())+DAY+12*HOUR;
 async function setDayType(t, v){ const c=cfg(), dt=L.pruneDayTypes(c.dayTypes, Date.now()), k=L.ymd(t);
@@ -354,7 +359,7 @@ function ago(t){ const m=Math.max(0,Math.round((Date.now()-t)/6e4)); if(m<1) ret
   const h=Math.floor(m/60); return h<24 ? h+' h sitten' : Math.floor(h/24)+' pv sitten'; }
 const who = id => id && S.names[id] ? S.names[id] : '';
 const label = f => f.slot!=null && slots()[f.slot] ? slots()[f.slot].name : (f.raw ? 'Lihapullia' : 'Ruoka');
-const amountTxt = f => f.raw ? `${f.raw} kpl` : f.cans ? `${nf(f.cans,2)} prk` : f.dl ? `${nf(f.dl)} dl` : `${f.g} g`;
+const amountTxt = f => f.raw && f.kib ? `${f.raw} kpl + ${f.kdl?nf(f.kdl)+' dl':f.kib+' g'}` : f.raw ? `${f.raw} kpl` : f.cans ? `${nf(f.cans,2)} prk` : f.dl ? `${nf(f.dl)} dl` : `${f.g} g`;
 
 /* ---------- näkymä ---------- */
 function render(){
@@ -373,7 +378,7 @@ function render(){
     style="stroke:${over?'var(--warn)':'var(--pri)'};stroke-dasharray:${(C*p).toFixed(1)} ${C.toFixed(1)}"/>
     <text class="big" x="75" y="78">${over?'+'+(-left):Math.max(0,left)} g</text><text class="small" x="75" y="98">${over?'yli annoksen':'jäljellä'}</text></svg>`;
   $('todayTxt').innerHTML = `Syönyt <b>${food} g</b><br>päivässä ${dg} g${mixed(c)?'<br><small>kuivaruoaksi laskettuna</small>':''}<br>ateriat ${done.filter(Boolean).length} / ${sl.length}`;
-  $('meals').innerHTML = sl.map((s,i)=>{ const d=done[i], raw=s.p.type==='raaka';
+  $('meals').innerHTML = sl.map((s,i)=>{ const d=done[i], raw=L.hasRawP(s.p);
     const what = amtOf(s.p);
     return `<button class="meal ${d?'done':''}" data-slot="${i}"><span class="ic">${d?'✅':(s.p.type==='kuiva'?s.ic:TYPE_IC[s.p.type])}</span>
       <span class="lbl">${s.name}<small>${d?`Annettu klo ${hm(d.t)}${who(d.by)?' · '+esc(who(d.by)):''}`:`Klo ${fmtT(s.time)} · ${what}${s.swapped?' (nappulapäivä)':''}`}</small></span>
@@ -456,18 +461,21 @@ function toast(text, u){ $('toastTxt').textContent=text; $('toastUndo').hidden=!
   clearTimeout(toastTimer); toastTimer=setTimeout(()=>{$('toast').hidden=true; undo=null;}, 6000); }
 $('toastUndo').onclick = async () => { if(!undo) return; const u=undo; undo=null; $('toast').hidden=true;
   if(await (u.k==='raw'?store.delRaw(u.id):u.k==='note'?store.delNote(u.id):store.delFeed(u.id))) toast('Peruttu.'); };
-async function feed({g,raw=null,dl=null,cans=null,wet=false,slot=null,t=Date.now()}){
+async function feed({g,raw=null,dl=null,cans=null,wet=false,kib=null,slot=null,t=Date.now()}){
   if(cans!=null){ cans=Math.round(cans*100)/100; if(!(cans>0)) return; g=cans*(cfg().canG||400); wet=true; }
   if(raw!=null){ raw=Math.round(raw); if(!(raw>0)) return; g=raw*(cfg().pullaG||50); }
   if(dl!=null){ dl=Math.round(dl*10)/10; if(!(dl>0)) return; g=dl*(cfg().gPerDl||40); }
+  // Seka-ateria: lihapullat + kuivaruoka samassa kirjauksessa (kib = kuivaruokaosuus grammoina, kdl = desilitroina)
+  let kibG=0, kdl=null; if(raw!=null && kib){ if(kib.dl!=null){ kdl=Math.round(kib.dl*10)/10; kibG=Math.round(kdl*(cfg().gPerDl||40)); } else kibG=Math.round(kib.g||0); g+=kibG; }
   g=Math.round(g); if(!(g>0)) return;
   const f={t,g,by:S.uid||null}; if(slot!=null) f.slot=slot; if(raw!=null) f.raw=raw; if(dl!=null) f.dl=dl; if(cans!=null) f.cans=cans; if(wet) f.wet=true;
+  if(kibG>0){ f.kib=kibG; if(kdl!=null) f.kdl=kdl; }
   const left = daily() - foodToday() - (t>=dayStart(Date.now()) ? L.feedEq(cfg(), f) : 0);
   const id = await store.addFeed(f); if(!id) return;
   if(cans){ const it=S.items.find(x=>x.link==='wet'); if(it){ const {id:iid,...d}=it; store.setItem(iid,{...d,qty:Math.max(0,Math.round((it.qty-cans)*100)/100)}); } }
   toast(`✅ ${label(f)} kirjattu · ${left>=0?left+' g jäljellä tänään':'annos ylittyi '+(-left)+' g'}`, typeof id==='string'?{k:'feed',id}:null); }
-function mealClick(i){ const s=slots()[i], d=todayFeeds().find(f=>f.slot===i), raw=s.p.type==='raaka';
-  const p=s.p, go = () => p.type==='raaka' ? feed({raw:p.n, slot:i}) : p.type==='markä' ? (p.wunit==='prk' ? feed({cans:p.cans, slot:i}) : feed({g:p.wg, wet:true, slot:i})) : p.unit==='dl' ? feed({dl:p.dl, slot:i}) : feed({g:p.g, slot:i});
+function mealClick(i){ const s=slots()[i], d=todayFeeds().find(f=>f.slot===i), raw=L.hasRawP(s.p);
+  const p=s.p, go = () => p.type==='seka' ? feed({raw:p.n, kib:p.unit==='dl'?{dl:p.dl}:{g:p.g}, slot:i}) : p.type==='raaka' ? feed({raw:p.n, slot:i}) : p.type==='markä' ? (p.wunit==='prk' ? feed({cans:p.cans, slot:i}) : feed({g:p.wg, wet:true, slot:i})) : p.unit==='dl' ? feed({dl:p.dl, slot:i}) : feed({g:p.g, slot:i});
   const warns=[];
   if(d) warns.push(`<b>${s.name}</b> kirjattiin jo klo ${hm(d.t)}${who(d.by)?' ('+esc(who(d.by))+')':''}.`);
   const rs=rawState(); if(raw && rs && rs.ready < s.p.n) warns.push(`Jääkaapissa on vain <b>${rs.ready}</b> sulanutta lihapullaa${rs.thawing?` (${rs.thawing} sulaa vielä klo ${hm(rs.nextReady)} asti)`:''}.`);
@@ -629,8 +637,11 @@ const STEPS = [
       <div class="chips" id="wMeals">${[1,2,3,4].map(n=>`<button class="chip ${D.meals===n?'on':''}" data-n="${n}">${n}</button>`).join('')}</div>
       ${slotsOf(D).map((s,i)=>{ const u=UNITS[s.p.type]; return `<div class="mrow"><div class="mhead">${TYPE_IC[s.p.type]} ${s.name}<input type="time" data-time="${i}" value="${D.mealTimes[i]}"></div>
         <div class="mbody"><div class="chips small">${Object.entries(TYPES).map(([k,l])=>`<button class="chip ${s.p.type===k?'on':''}" data-type="${k}" data-i="${i}">${l}</button>`).join('')}</div>
-        <div class="amt"><input type="number" min="0.1" step="${curUnit(s.p)==='dl'?'0.1':curUnit(s.p)==='prk'?'0.05':'1'}" inputmode="decimal" data-amt="${i}" value="${getAmt(s.p)}">
-        ${u.length>1?`<div class="chips small">${u.map(x=>`<button class="chip ${curUnit(s.p)===x?'on':''}" data-unit="${x}" data-i="${i}">${x}</button>`).join('')}</div>`:`<span>${u[0]}</span>`}</div></div></div>`; }).join('')}
+        ${s.p.type==='seka' ? `<div class="amt"><span>🥩</span><input type="number" min="1" step="1" inputmode="decimal" data-amt="${i}" value="${s.p.n}"><span>kpl</span></div>
+        <div class="amt"><span>🥣</span><input type="number" min="0.1" step="${s.p.unit==='dl'?'0.1':'1'}" inputmode="decimal" data-kib="${i}" value="${kibAmt(s.p)}">
+        <div class="chips small">${u.map(x=>`<button class="chip ${s.p.unit===x?'on':''}" data-unit="${x}" data-i="${i}">${x}</button>`).join('')}</div></div>`
+        : `<div class="amt"><input type="number" min="0.1" step="${curUnit(s.p)==='dl'?'0.1':curUnit(s.p)==='prk'?'0.05':'1'}" inputmode="decimal" data-amt="${i}" value="${getAmt(s.p)}">
+        ${u.length>1?`<div class="chips small">${u.map(x=>`<button class="chip ${curUnit(s.p)===x?'on':''}" data-unit="${x}" data-i="${i}">${x}</button>`).join('')}</div>`:`<span>${u[0]}</span>`}</div>`}</div></div>`; }).join('')}
       ${extraFields()}
       <div class="perMeal" id="wTot"></div>`; },
     bind: () => {
@@ -642,9 +653,10 @@ const STEPS = [
       document.querySelectorAll('[data-type]').forEach(b=>b.onclick=()=>{ const p=D.plan[+b.dataset.i]; p.type=b.dataset.type; split(p); drawStep(); });
       document.querySelectorAll('[data-unit]').forEach(b=>b.onclick=()=>{ const p=D.plan[+b.dataset.i]; setUnit(p,b.dataset.unit); split(p); drawStep(); });
       document.querySelectorAll('[data-amt]').forEach(i=>i.oninput=()=>{ setAmt(D.plan[+i.dataset.amt], parseFloat(i.value)||0); tot(); });
+      document.querySelectorAll('[data-kib]').forEach(i=>i.oninput=()=>{ setKib(D.plan[+i.dataset.kib], parseFloat(i.value)||0); tot(); });
       document.querySelectorAll('[data-time]').forEach(i=>i.oninput=()=>{ D.mealTimes[+i.dataset.time]=i.value; });
-      [['wPullaG','pullaG',50],['wGdl2','gPerDl',40],['wCanG','canG',400],['wKcalKib','kcalKib',370],['wKcalWet','kcalWet',90],['wKcalRaw','kcalRaw',160]].forEach(([id,k,d])=>{ if($(id)) $(id).oninput=e=>{ D[k]=parseFloat(e.target.value)||d; splitAll(); document.querySelectorAll('[data-amt]').forEach(i=>i.value=getAmt(D.plan[+i.dataset.amt])); tot(); }; }); },
-    valid: () => D.plan.every(p=>getAmt(p)>0) },
+      [['wPullaG','pullaG',50],['wGdl2','gPerDl',40],['wCanG','canG',400],['wKcalKib','kcalKib',370],['wKcalWet','kcalWet',90],['wKcalRaw','kcalRaw',160]].forEach(([id,k,d])=>{ if($(id)) $(id).oninput=e=>{ D[k]=parseFloat(e.target.value)||d; splitAll(); document.querySelectorAll('[data-amt]').forEach(i=>i.value=getAmt(D.plan[+i.dataset.amt])); document.querySelectorAll('[data-kib]').forEach(i=>i.value=kibAmt(D.plan[+i.dataset.kib])); tot(); }; }); },
+    valid: () => D.plan.every(p=>getAmt(p)>0 && (p.type!=='seka' || kibAmt(p)>0)) },
   { skip: () => !hasKibC(D),
     render: () => `<h2>Kuivaruoka</h2><p class="lead">Näin sivu osaa kertoa, milloin säkki on loppumassa.</p>
       <label class="f">Ruoan nimi (vapaaehtoinen)<input id="wFood" maxlength="80" placeholder="esim. Royal Canin Medium Adult" value="${esc(D.foodName)}"></label>
