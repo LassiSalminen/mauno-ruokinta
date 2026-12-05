@@ -4,6 +4,8 @@ Kaikki koodi on valmiina. Nämä askeleet vaativat kirjautumisen Googleen tai Fi
 
 Ennen näitä askeleita sovellus toimii jo osoitteessa https://lassisalminen.github.io/mauno-ruokinta/ paikallisessa tilassa (tiedot vain omassa selaimessa).
 
+> **Tilanne 6.12.2026:** vaiheet 1–6 on tehty (projekti `mauno-ruokinta-5611e`, config ja VAPID-avain repossa, Annika jäsenenä). Jäljellä: **7** (service account GitHubiin) ja **8** (muistutukset päälle puhelimissa).
+
 ---
 
 ## 1. Luo Firebase-projekti (≈ 5 min)

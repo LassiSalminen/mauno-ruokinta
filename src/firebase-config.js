@@ -14,7 +14,7 @@ window.FIREBASE_CONFIG = {
 };
 
 /* Web push -avain: Firebase-konsoli → Project settings → Cloud Messaging → Web Push certificates → Key pair. */
-window.FIREBASE_VAPID_KEY = '';
+window.FIREBASE_VAPID_KEY = 'BLYV4_wjvcU7V4lj8sBTasRRJC4Q8_UNgtc27reaEI2nolh4-ZF50om6xd2L3mDuG52fYKS--Qi0a7w8f-Smg2k';
 
 /* Kotitalous, jonka alle kaikki data tallennetaan (households/<id>/...). */
 window.MAUNO_HOUSEHOLD = 'mauno';
