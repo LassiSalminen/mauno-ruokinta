@@ -35,6 +35,10 @@ const docData = async p => { const s = await db.doc(`${P}/${p}`).get(); return s
 const since = (col, t) => db.collection(`${P}/${col}`).where('t', '>=', t).orderBy('t', 'desc').limit(1000).get()
   .then(q => q.docs.map(d => ({ id: d.id, ...d.data() })));
 
+const hh = (await db.doc(P).get()).data() || {};
+const tokenDocs0 = (await db.collection(`${P}/pushTokens`).get()).docs;
+// Julkinen loki: vain lukumäärät, ei sähköposteja
+console.log(`Jäseniä ${(hh.members || []).length}, muistutukset päällä ${tokenDocs0.length} käyttäjällä (${tokenDocs0.reduce((a, d) => a + ((d.data().tokens || []).length), 0)} laitetta)`);
 const [cfg, base, rawBase] = await Promise.all([docData('config/settings'), docData('stock/base'), docData('raw/base')]);
 const st = { cfg, base, rawBase, feeds: [], rawlog: [], items: [] };
 const t0 = Math.min(L.dayStart(now - 20 * L.DAY), base ? base.t : Infinity, rawBase ? rawBase.t : Infinity);
