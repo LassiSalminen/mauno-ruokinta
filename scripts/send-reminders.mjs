@@ -68,7 +68,7 @@ for (const r of due) {
   res.responses.forEach((x, i) => { if (!x.success) console.log(`  token ${i + 1}: ${x.error?.code} – ${x.error?.message}`); });
 
   // Siivoa vanhentuneet tokenit
-  const dead = res.responses.map((x, i) => (!x.success && /registration-token-not-registered|invalid-registration-token|invalid-argument/.test(x.error?.code || '')) ? tokens[i] : null).filter(Boolean);
+  const dead = res.responses.map((x, i) => (!x.success && /registration-token-not-registered|invalid-registration-token|invalid-argument/.test(x.error?.code || '') || /THIRD_PARTY_PERMISSION_DENIED|third party webpush/.test(x.error?.message || '')) ? tokens[i] : null).filter(Boolean);
   if (dead.length) await Promise.all(tokenDocs.map(d => d.ref.update({ tokens: FieldValue.arrayRemove(...dead) })));
   if (res.successCount === 0) await ref.delete(); // yritetään uudelleen seuraavalla ajolla
 }

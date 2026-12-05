@@ -213,6 +213,8 @@
     soft(F.setDoc(F.doc(fdb, HH + '/profiles/' + u.uid), { name: u.displayName || u.email, email: u.email, t: Date.now() }, { merge: true }), 3000).catch(() => {});
     // Muistutukset päällä tällä laitteella → varmista, että push-token on tallessa (korjaa kesken jääneen tallennuksen)
     const tok = ls.get(PKEY + u.uid);
+    if (tok && 'serviceWorker' in navigator) navigator.serviceWorker.ready.then(subMatches).then(m => {
+      if (!m || !m.ok) { ls.set(PKEY + u.uid, ''); renderAcct(u, isOwner); } }).catch(() => {});
     if (tok && typeof Notification !== 'undefined' && Notification.permission === 'granted')
       F.setDoc(F.doc(fdb, HH + '/pushTokens/' + u.uid), { uid: u.uid, name: u.displayName || u.email, tokens: F.arrayUnion(tok), t: Date.now() }, { merge: true })
         .catch(e => { console.warn('push-token', e); ls.set(PKEY + u.uid, ''); renderAcct(u, isOwner); });
@@ -223,6 +225,14 @@
     renderAcct(u, isOwner);
   }
 
+  /** Onko selaimen push-tilaus tehty nykyisellä VAPID-avaimella? (vanha tilaus toisella avaimella → push-palvelu hylkää viestit) */
+  const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  async function subMatches(reg) {
+    const sub = await reg.pushManager.getSubscription(); if (!sub) return null;
+    const k = sub.options && sub.options.applicationServerKey;
+    return { sub, ok: !!k && b64u(k) === root.FIREBASE_VAPID_KEY };
+  }
+
   async function enablePush(u, isOwner) {
     try {
       if (!root.FIREBASE_VAPID_KEY) return msg('Muistutuksia ei ole vielä määritetty (VAPID-avain puuttuu).');
@@ -231,10 +241,17 @@
       if (!(await M.isSupported())) return msg('Tämä selain ei tue ilmoituksia. iPhonessa lisää sivu ensin kotinäytölle.');
       if ((await Notification.requestPermission()) !== 'granted') return msg('Ilmoituslupa evättiin – salli ilmoitukset selaimen asetuksista.');
       const reg = await navigator.serviceWorker.ready;
+      const old = await subMatches(reg);
+      const oldTok = ls.get(PKEY + u.uid);
+      if (old && !old.ok) { // tilaus vanhalla avaimella: poistetaan, jotta getToken tekee uuden
+        try { await M.deleteToken(M.getMessaging(app)); } catch (e) {}
+        try { await old.sub.unsubscribe(); } catch (e) {}
+      }
       const token = await M.getToken(M.getMessaging(app), { vapidKey: root.FIREBASE_VAPID_KEY, serviceWorkerRegistration: reg });
       // Odotetaan palvelimen vahvistus (ei pelkkä paikallinen välimuisti), jotta "päällä" pitää paikkansa
       await Promise.race([F.setDoc(F.doc(fdb, HH + '/pushTokens/' + u.uid), { uid: u.uid, name: u.displayName || u.email, tokens: F.arrayUnion(token), t: Date.now() }, { merge: true }),
         new Promise((_, rej) => setTimeout(() => rej(new Error('ei yhteyttä – yritä uudelleen')), 15000))]);
+      if (oldTok && oldTok !== token) soft(F.setDoc(F.doc(fdb, HH + '/pushTokens/' + u.uid), { tokens: F.arrayRemove(oldTok) }, { merge: true }), 5000).catch(() => {});
       ls.set(PKEY + u.uid, token);
       msg('🔔 Muistutukset käytössä');
       renderAcct(u, isOwner);
