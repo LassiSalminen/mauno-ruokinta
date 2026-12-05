@@ -11,7 +11,7 @@
   const SLOT_NAMES = {1:[['🍽️','Ruoka']],2:[['🌅','Aamuruoka'],['🌙','Iltaruoka']],3:[['🌅','Aamuruoka'],['☀️','Päiväruoka'],['🌙','Iltaruoka']],
     4:[['🌅','Aamuruoka'],['☀️','Lounas'],['🍎','Välipala'],['🌙','Iltaruoka']]};
   const DEF = {dogName:'', photo:'', theme:null, breed:'', age:'aikuinen', weightKg:null, foodName:'', bagKg:12,
-    meals:2, mealTimes:['07:30','17:00'], plan:[], kibFood:null, kplG:{}, kcalK:95, gPerDl:40, canG:400, kcalWet:90, dailyUnit:'g', thawH:12, alertDays:7, setupDone:false};
+    meals:2, mealTimes:['07:30','17:00'], plan:[], kibFood:null, kplG:{}, kcalK:95, gPerDl:40, canG:400, kcalWet:90, dailyUnit:'g', thawH:12, alertDays:7, walkMin:90, setupDone:false};
   const PLAN0 = {type:'kuiva', g:90, n:2, unit:'g', dl:2, wunit:'g', wg:100, cans:1, food:null};
 
   const dayStart = t => { const d = new Date(t); d.setHours(0,0,0,0); return d.getTime(); };
@@ -96,17 +96,41 @@
   function kibRate(st,now){ const t0=dayStart(now), foods=(st.feeds||[]).filter(f=>!isTreat(f) && kibGOfF(f)>0), fb=kibPerDayC(cfgOf(st))||100; if(!foods.length) return fb;
     const start=Math.max(dayStart(Math.min(...foods.map(f=>f.t))), t0-14*DAY), days=Math.round((t0-start)/DAY);
     if(days<3) return fb; const v=foods.filter(f=>f.t>=start&&f.t<t0).reduce((a,f)=>a+kibGOfF(f),0)/days; return v>0?v:fb; }
-  function rawState(st,now){ const b=st.rawBase; if(!b) return null; const th=(cfgOf(st).thawH||12)*HOUR;
-    let fz=b.freezer, fr=b.fridge; const pend=[];
-    for(const e of (st.rawlog||[])){ if(e.t<=b.t) continue; if(e.kind==='add') fz+=e.n; if(e.kind==='thaw'){ fz-=e.n; fr+=e.n; if(e.t+th>now) pend.push(e); } }
-    for(const f of (st.feeds||[])) if(f.raw && f.t>b.t) fr-=f.raw;
-    fz=Math.max(0,fz); fr=Math.max(0,fr);
-    const thawing=Math.min(fr, pend.reduce((a,e)=>a+e.n,0)), ready=fr-thawing, nextReady=pend.length?Math.min(...pend.map(e=>e.t))+th:null;
-    return {fz,fr,ready,thawing,nextReady}; }
-  /** Montako lihapullaa pitää vielä ottaa sulamaan, jotta loppupäivä + huominen riittävät. */
-  function rawNeed(st,now){ const rs=rawState(st,now); if(!rs) return null; const c=cfgOf(st), tf=todayFeeds(st,now);
-    const leftToday = slotsFor(c,now).reduce((a,s,i)=>a + (hasRawP(s.p) && !tf.find(f=>f.slot===i) ? s.p.n : 0),0);
-    return Math.max(0, leftToday + rawPerDayFor(c, dayStart(now)+DAY+HOUR*12) - rs.fr); }
+  /* ---------- lihapullavarasto ruoittain ----------
+   * rawBase = {byFood:{id:{fz,fr}}, t} (vanha muoto {freezer, fridge, t} kuuluu oletusruoalle).
+   * rawlog-merkinnät {t, kind:'add'|'thaw', n, food?} ja raaka-ateriat {raw, food?}; ilman ruokaa → oletusruoka. */
+  const defRawId = c => { const s=slotsOf(c).find(x=>hasRawP(x.p)); const f=s ? s.food : rawFoodOf(c,null); return f ? f.id : '_raaka'; };
+  function rawState(st,now){ const b=st.rawBase; if(!b) return null; const c=cfgOf(st), th=(c.thawH||12)*HOUR, def=defRawId(c);
+    const by={}, get=id=>by[id]||(by[id]={fz:0,fr:0,pend:[]}), idOf=x=>x.food||def;
+    if(b.byFood) for(const [id,v] of Object.entries(b.byFood)){ const e=get(id); e.fz=+v.fz||0; e.fr=+v.fr||0; }
+    else { const e=get(def); e.fz=+b.freezer||0; e.fr=+b.fridge||0; }
+    for(const e of (st.rawlog||[])){ if(e.t<=b.t) continue; const x=get(idOf(e));
+      if(e.kind==='add') x.fz+=e.n; if(e.kind==='thaw'){ x.fz-=e.n; x.fr+=e.n; if(e.t+th>now) x.pend.push(e); } }
+    for(const f of (st.feeds||[])) if(f.raw && f.t>b.t) get(idOf(f)).fr-=f.raw;
+    const foods={}; let fz=0, fr=0, thawing=0, nexts=[];
+    for(const [id,x] of Object.entries(by)){ const z=Math.max(0,x.fz), r=Math.max(0,x.fr), th2=Math.min(r, x.pend.reduce((a,e)=>a+e.n,0)),
+        nr=x.pend.length?Math.min(...x.pend.map(e=>e.t))+th:null;
+      foods[id]={fz:z,fr:r,ready:r-th2,thawing:th2,nextReady:nr}; fz+=z; fr+=r; thawing+=th2; if(nr) nexts.push(nr); }
+    return {fz,fr,ready:fr-thawing,thawing,nextReady:nexts.length?Math.min(...nexts):null,foods,def}; }
+  /** Montako pullaa kutakin ruokaa pitää vielä ottaa sulamaan, jotta loppupäivä + huominen riittävät: {ruoanId: kpl}. */
+  function rawNeedBy(st,now){ const rs=rawState(st,now); if(!rs) return null; const c=cfgOf(st), tf=todayFeeds(st,now), want={};
+    const add=(s)=>{ const id=s.food?s.food.id:rs.def; want[id]=(want[id]||0)+s.p.n; };
+    slotsFor(c,now).forEach((s,i)=>{ if(hasRawP(s.p) && !tf.find(f=>f.slot===i)) add(s); });
+    slotsFor(c, dayStart(now)+DAY+HOUR*12).forEach(s=>{ if(hasRawP(s.p)) add(s); });
+    const out={}; for(const [id,n] of Object.entries(want)){ const v=n-((rs.foods[id]||{}).fr||0); if(v>0) out[id]=v; } return out; }
+  const rawNeed = (st,now) => { const by=rawNeedBy(st,now); return by==null ? null : Object.values(by).reduce((a,v)=>a+v,0); };
+  /** Ruoan pullia päivässä ateriasuunnitelmassa. */
+  const rawPerDayOf = (c,id) => slotsOf(c).filter(s=>hasRawP(s.p) && (s.food?s.food.id:defRawId(c))===id).reduce((a,s)=>a+s.p.n,0);
+
+  /* ---------- ulkoilu ja kakat ----------
+   * Tallennetaan muistiinpanoina: {t, kind:'poop'} ja {t, kind:'walk', min, km?}. Tavoite cfg.walkMin (min / pv). */
+  function activity(st,now){ const c=cfgOf(st), t0=dayStart(now), notes=(st.notes||[]).filter(n=>n.t<=now);
+    const poops=notes.filter(n=>n.kind==='poop').sort((a,b)=>b.t-a.t), walks=notes.filter(n=>n.kind==='walk').sort((a,b)=>b.t-a.t);
+    const wToday=walks.filter(n=>n.t>=t0), min=wToday.reduce((a,n)=>a+(+n.min||0),0), km=wToday.reduce((a,n)=>a+(+n.km||0),0);
+    const target=c.walkMin||90, left=Math.max(0,target-min), end=t0+21*HOUR, hoursLeft=Math.max(0,(end-now)/HOUR);
+    const walksLeft = left<=0 ? 0 : hoursLeft<1 ? 1 : left>45 && hoursLeft>=4 ? 2 : 1;
+    return {lastPoop:poops[0]||null, poopsToday:poops.filter(n=>n.t>=t0).length, lastWalk:walks[0]||null, walksToday:wToday.length,
+      minToday:min, kmToday:Math.round(km*10)/10, target, left, walksLeft, perWalk:walksLeft?Math.round(left/walksLeft/5)*5||5:0}; }
 
   /* ---------- ravintoarvot vs. FEDIAF ---------- */
   /** g / 1000 kcal ravintoaineen %-osuudesta (= g / 100 g). */
@@ -143,6 +167,6 @@
   const api = {DAY,HOUR,DEF_TIMES,SLOT_NAMES,DEF,PLAN0,dayStart,cfgOf,planOf,slotGOf,slotKcalOf,slotsOf,kcalTarget,hasRawC,hasKibC,rawPerDayC,kibPerDayC,
     hasRawP,hasKibP,kibGOfP,rawGOfP,needsKplG,stockKplG,kgToKpl,kibGOfF,dayType,slotsFor,rawPerDayFor,pruneDayTypes,
     useFoods,foods,foodById,kibFoodOf,rawFoodOf,kplGOf,kibKcal,rawKcal,wetKcal,feedKcalParts,feedKcal,kcalToday,shareWarnings,per1000,nutrientCheck,
-    isTreat,isKib,todayFeeds,stockG,kibRate,rawState,rawNeed,reminders,ymd};
+    isTreat,isKib,todayFeeds,stockG,kibRate,rawState,rawNeed,rawNeedBy,rawPerDayOf,defRawId,activity,reminders,ymd};
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.MaunoLogic = api;
 })(typeof self !== 'undefined' ? self : this);

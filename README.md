@@ -10,15 +10,16 @@ Mauno-cockerspanielin ruokinnan seurantasovellus. Toimii puhelimessa asennettava
 
 ## Ominaisuudet
 
-- **Käyttöönottokysely:** nimi, kuva (sivun värit poimitaan kuvasta), ikä ja paino, päiväannos grammoina tai desilitroina, ateriat (kuiva g/dl, märkä g/prk, raaka lihapullat kpl) ja varastot.
+- **Asetukset (⚙️) vain perusasioille:** nimi, kuva (sivun värit poimitaan kuvasta), ikä ja paino sekä ateriat (kuiva g/dl, märkä g/prk, raaka lihapullat kpl, seka) ja nappula. Tekniset asiat (energiakerroin, sulamisaika, ulkoilutavoite, varoitusraja) ovat taitetussa *Lisäasetukset*-kohdassa. Varastot hoidetaan etusivulta.
 - **Kalorit:** päivän tavoite on kerroin × paino<sup>0,75</sup> (oletuskerroin 95, muutettavissa asetuksissa; 110 aktiiviselle). Etusivulla näkyy päivän kcal / tavoite. Jokaisen aterian energia lasketaan ruoan tiedoista: kuivaruoka grammoista, raakaruoka kappaleet × pullan paino.
 - **Nappulapäivä:** jokaiselle päivälle voi valita *Lihapullat* tai *Nappulat* (tänään ja huomenna). Nappulapäivänä lihapulla-ateriat vaihtuvat energialtaan vastaavaan määrään kuivaruokaa, eikä sille päivälle lasketa sulatettavaa. Jos lihapullat eivät ole sulaneet, sovellus tarjoaa nappulapäivää.
 - **Seka-ateria:** samalla aterialla lihapullia ja nappulaa. Raakaosuus vähenee jääkaapista ja nappulaosuus säkistä.
 - **Ruoat (📦 Varasto → 📚 Ruoat ja ravintotiedot):** ruokien tiedot tulevat tiedostosta [`data/ruoat.json`](data/ruoat.json): energia, pullan paino, proteiini, rasva, Ca, P ja vertailu FEDIAF-minimeihin per 1000 kcal. Arvioidut arvot on merkitty *arvio*-merkillä. Jos pullan paino puuttuu (MUSH), sovellus kysyy sen kerran ja tallentaa vastauksen.
 - **Enimmäisosuus:** jos ruoalla on `max_osuus_energiasta` (kalkkunan jauheliha 15 %), etusivulla näkyy varoitus, kun päivän osuus ylittyy.
-- **Ateriakirjaus yhdellä napautuksella**, tuplaruokinnan esto ja kumoa-toiminto.
+- **Ateriakirjaus yhdellä napautuksella**, tuplaruokinnan esto ja kumoa-toiminto. Aterian ✏️-napista voi kirjata, mitä oikeasti annettiin (pullalaji, kpl, nappulaa g/dl, kellonaika).
 - **Kuivaruoka:** säkin ennuste kulutuksen perusteella ja varoitus ennen loppumista.
-- **Lihapullat:** pakastin, jääkaappi, sulatus ja muistutus ottaa huomisen pullat sulamaan.
+- **Lihapullat ruoittain:** jokaiselle pullalajille omat pakastin- ja jääkaappimäärät. Sulamaan ottaminen, pakastimeen lisääminen ja korjaus valitsevat pullalajin, ja määrät voi syöttää kiloina tai kappaleina. Muistutus ottaa huomisen pullat sulamaan.
+- **Ulkoilu ja kakat:** 💩 yhdellä napautuksella, 🚶 lenkki (kesto, matka, kakkasiko). Kortti näyttää, milloin Mauno viimeksi kakkasi ja oli ulkona, sekä tämän päivän ulkoilun tavoitteeseen verrattuna (oletus 90 min) ja arvion loppupäivän lenkeistä. Jos Mauno ei ole ollut ulkona yli 6 tuntiin, sovellus näyttää varoituksen.
 - **Varasto:** namit, luut, märkäruoka ym. Märkäruokapurkit vähenevät automaattisesti.
 - **Muistiinpanot** ja "viimeksi"-rivi (maitohappobakteeri, matolääke, kynnet…).
 - **Jaettu data** Firebasen kautta, kirjautuminen Google-tilillä.

@@ -1,5 +1,5 @@
 const { test, expect } = require('@playwright/test');
-const { prepare, onboard } = require('./helpers');
+const { prepare, onboard, SMAAK } = require('./helpers');
 
 test.beforeEach(async ({ page }) => { await prepare(page); });
 
@@ -151,7 +151,8 @@ test('7. mobiilinäkymä 390 px ilman vaakavieritystä', async ({ page }) => {
   await noHScroll();
   await page.click('#invClose');
   await page.click('#btnSettings');
-  for (let i = 0; i < 4; i++) await page.click('#wizNext'); // aterianjako-vaihe, leveimpiä
+  for (let i = 0; i < 3; i++) await page.click('#wizNext'); // aterianjako-vaihe, leveimpiä
+  await page.click('details.adv summary');
   await expect(page.locator('#wizBody h2')).toContainText('jaetaan');
   await noHScroll();
 });
@@ -180,7 +181,7 @@ test('9. nappulapäivä: unohtunut sulatus → pullat vaihtuvat nappulaan', asyn
   await expect(toast(page)).toContainText('Huomenna nappulapäivä');
   await expect(page.locator('.thawcall')).toContainText('Huomenna nappulapäivä');
   await page.click('[data-day="tomorrow"][data-v="raaka"]');
-  await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('koira-ruokinta-v1')); d.rawBase.fridge = 0; localStorage.setItem('koira-ruokinta-v1', JSON.stringify(d)); });
+  await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('koira-ruokinta-v1')); d.rawBase.byFood['smaak-kana-kalkkuna'].fr = 0; localStorage.setItem('koira-ruokinta-v1', JSON.stringify(d)); });
   await page.reload();
   await meal(page, 1).click();
   await expect(page.locator('#modalTitle')).toHaveText('Lihapullat eivät ole sulaneet');
@@ -281,9 +282,68 @@ test('14. lihapullavarasto kiloina: lisäys ja korjaus', async ({ page }) => {
   await expect(toast(page)).toContainText('67 kpl pakastimeen'); // 1000 g / 15 g
   await expect(page.locator('.rawbox').first()).toContainText('127');
   await page.click('#btnRawFix');
-  await page.fill('#modalForm input[name="fz"]', '1.5');
-  await page.fill('#modalForm input[name="fr"]', '0.3');
+  await page.selectOption(`#modalForm select[name="fr:${SMAAK}U"]`, 'kg');
+  await page.fill(`#modalForm input[name="fz:${SMAAK}"]`, '1.5');
+  await page.fill(`#modalForm input[name="fr:${SMAAK}"]`, '0.3');
   await page.click('#modalForm button.primary');
   expect(await page.evaluate(() => [rawState().fz, rawState().fr])).toEqual([100, 20]);
   await expect(page.locator('.rawbox').nth(1)).toContainText('≈ 0,3 kg');
+});
+
+test('15. lihapullat ruoittain: toinen pullalaji pakastimeen ja sulamaan', async ({ page }) => {
+  await onboard(page);
+  await page.click('#btnFreezer');
+  await page.selectOption('#modalForm select[name="food"]', 'smaak-kana-urheilu');
+  await page.fill('#modalForm input[name="n"]', '2'); // 2 kg / 200 g = 10 kpl
+  await page.click('#modalForm button.primary');
+  await expect(toast(page)).toContainText('10 kpl pakastimeen (SMAAK kana (urheilu))');
+  await expect(page.locator('.rawfood')).toHaveCount(2);
+  await expect(page.locator('#raw')).toContainText('ei ateriasuunnitelmassa');
+  await page.click('#btnThaw');
+  await page.selectOption('#modalForm select[name="food"]', 'smaak-kana-urheilu');
+  await page.selectOption('#modalForm select[name="nU"]', 'kpl');
+  await page.fill('#modalForm input[name="n"]', '1');
+  await page.click('#modalForm button.primary');
+  await expect(toast(page)).toContainText('1 lihapulla sulamaan');
+  const st = await page.evaluate(() => rawState().foods['smaak-kana-urheilu']);
+  expect([st.fz, st.fr, st.thawing]).toEqual([9, 1, 1]);
+  // Oletuspullat ennallaan → sulatustarve yhä 12
+  expect(await page.evaluate(() => rawNeed())).toBe(12);
+});
+
+test('16. aterian ✏️: annoin jotain muuta kuin suunnitelmassa', async ({ page }) => {
+  await onboard(page);
+  await page.click('[data-medit="1"]');
+  await expect(page.locator('#modalTitle')).toHaveText('Iltaruoka: mitä annoit?');
+  await expect(page.locator('#modalForm input[name="n"]')).toHaveValue('12');
+  await page.fill('#modalForm input[name="n"]', '6');
+  await page.fill('#modalForm input[name="kib"]', '40');
+  await page.click('#modalForm button.primary');
+  await expect(toast(page)).toContainText('Iltaruoka kirjattu');
+  await expect(meal(page, 1)).toHaveClass(/done/);
+  await expect(page.locator('#list')).toContainText('6 kpl + 40 g');
+  expect(await page.evaluate(() => rawState().fr)).toBe(6);
+});
+
+test('17. ulkoilu ja kakat: viimeksi, tänään ja loppupäivän arvio', async ({ page }) => {
+  await onboard(page);
+  await expect(page.locator('#walkLeft')).toContainText('Loppupäivälle vielä n. 90 min – esim. 2 × 45 min');
+  await page.click('#btnPoop');
+  await expect(toast(page)).toContainText('Kakka kirjattu');
+  await expect(page.locator('#act')).toContainText('tänään 1 krt');
+  await page.click('#btnWalk');
+  await page.fill('#modalForm input[name="min"]', '40');
+  await page.fill('#modalForm input[name="km"]', '2.5');
+  await page.check('#modalForm input[name="poop"]');
+  await page.click('#modalForm button.primary');
+  await expect(toast(page)).toContainText('40 min kirjattu + 💩');
+  await expect(page.locator('#act')).toContainText('Tänään ulkoiltu 40 min · 2,5 km / tavoite 90 min');
+  await expect(page.locator('#act')).toContainText('tänään 2 krt');
+  await expect(page.locator('#walkLeft')).toContainText('vielä n. 50 min');
+  await expect(page.locator('#list li', { hasText: 'Ulkoilu' })).toContainText('40 min · 2,5 km');
+  await expect(page.locator('#notes')).not.toContainText('Kakkasi'); // ei muistiinpanolistassa
+  // 7 h myöhemmin muistutus ulkoilusta
+  await page.clock.setFixedTime(new Date(await page.evaluate(() => Date.now()) + 7 * 36e5));
+  await page.reload();
+  await expect(page.locator('#alerts')).toContainText('ei ole ollut ulkona 7 tuntiin');
 });

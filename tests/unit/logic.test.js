@@ -168,3 +168,33 @@ test('ravintoarvot vs. FEDIAF per 1000 kcal', () => {
   assert.ok(b.proteiini_pct && b.kalsium_pct && b.ca_p);
   assert.equal(Math.round(L.per1000(L.foodById(SM), 'proteiini_pct')), 91);
 });
+
+test('lihapullavarasto ruoittain: vanha muoto oletusruoalle, merkinnät ruoan mukaan', () => {
+  const c = { ...cfg, plan: [{ type: 'kuiva', g: 80 }, { type: 'raaka', n: 12, food: SM }] };
+  const t0 = at('2026-11-16', '08:00'), now = at('2026-11-16', '12:00');
+  const st = base({ cfg: c, rawBase: { freezer: 60, fridge: 12, t: t0 }, rawlog: [
+    { t: t0 + 1, kind: 'add', n: 10, food: 'smaak-kana-urheilu' }, { t: t0 + 2, kind: 'thaw', n: 2, food: 'smaak-kana-urheilu' },
+    { t: t0 + 3, kind: 'thaw', n: 12 }] });
+  const rs = L.rawState(st, now);
+  assert.equal(rs.def, SM);
+  assert.deepEqual([rs.foods[SM].fz, rs.foods[SM].fr], [48, 24]);
+  assert.deepEqual([rs.foods['smaak-kana-urheilu'].fz, rs.foods['smaak-kana-urheilu'].fr], [8, 2]);
+  assert.deepEqual([rs.fz, rs.fr], [56, 26]);
+  assert.deepEqual(L.rawNeedBy(st, now), {}); // 12 + 12 tarvitaan, jääkaapissa 24
+  const st2 = base({ cfg: c, rawBase: { byFood: { [SM]: { fz: 30, fr: 5 } }, t: t0 } });
+  assert.deepEqual(L.rawNeedBy(st2, now), { [SM]: 19 });
+  assert.equal(L.rawNeed(st2, now), 19);
+  assert.equal(L.rawPerDayOf(c, SM), 12);
+});
+
+test('ulkoilu ja kakat: viimeksi, tänään ja loppupäivän arvio', () => {
+  const now = at('2026-11-16', '12:00');
+  const st = base({ cfg: { ...cfg, walkMin: 100 }, notes: [
+    { t: at('2026-11-16', '07:30'), kind: 'walk', min: 30, km: 1.5 }, { t: at('2026-11-16', '07:30'), kind: 'poop' },
+    { t: at('2026-11-15', '20:00'), kind: 'walk', min: 60 }, { t: at('2026-11-16', '09:00'), text: 'muistiinpano' }] });
+  const a = L.activity(st, now);
+  assert.equal(a.lastPoop.t, at('2026-11-16', '07:30'));
+  assert.deepEqual([a.poopsToday, a.walksToday, a.minToday, a.kmToday, a.target, a.left, a.walksLeft, a.perWalk], [1, 1, 30, 1.5, 100, 70, 2, 35]);
+  const late = L.activity(st, at('2026-11-16', '20:30'));
+  assert.deepEqual([late.walksLeft, late.perWalk], [1, 70]);
+});
