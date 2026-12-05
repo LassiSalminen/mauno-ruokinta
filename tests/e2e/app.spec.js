@@ -161,3 +161,39 @@ test('Firebasea ei ole konfiguroitu → localStorage-tila, ei kirjautumisnäkym�
   await expect(page.locator('#fbGate')).toHaveCount(0);
   await expect(page.locator('#acct')).toBeHidden();
 });
+
+test('8. energia: lihapullat lasketaan kuivaruoaksi', async ({ page }) => {
+  await onboard(page);
+  await expect(page.locator('#todayTxt')).toContainText('kuivaruoaksi laskettuna');
+  await page.evaluate(() => { localStorage.setItem('koira-ruokinta-v1', JSON.stringify({ ...JSON.parse(localStorage.getItem('koira-ruokinta-v1')),
+    rawBase: { freezer: 20, fridge: 4, t: Date.now() - 60e3 } })); });
+  await page.reload();
+  await meal(page, 1).click();
+  // 2 × 50 g raakaa = 43 g kuivaruokana (160 / 370 kcal)
+  await expect(page.locator('#todayTxt')).toContainText('Syönyt 43 g');
+});
+
+test('9. nappulapäivä: unohtunut sulatus → lihapullat vaihtuvat nappulaan', async ({ page }) => {
+  await onboard(page);
+  await expect(page.locator('.thawcall')).toContainText('pitää ottaa sulamaan 2 kpl');
+  // Huomenna nappulapäivä → ei sulatettavaa huomiseksi
+  await page.click('[data-day="tomorrow"][data-v="kuiva"]');
+  await expect(toast(page)).toContainText('Huomenna nappulapäivä');
+  await expect(page.locator('.thawcall')).toContainText('Huomenna nappulapäivä');
+  // Jääkaapissa on vain 2 sulaa pullaa; syödään ne ja tehdään tästä päivästä nappulapäivä modaalista
+  await page.click('[data-day="tomorrow"][data-v="raaka"]');
+  await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('koira-ruokinta-v1')); d.rawBase.fridge = 0; localStorage.setItem('koira-ruokinta-v1', JSON.stringify(d)); });
+  await page.reload();
+  await meal(page, 1).click();
+  await expect(page.locator('#modalTitle')).toHaveText('Lihapullat eivät ole sulaneet');
+  await page.click('[data-act="kibToday"]');
+  await expect(page.locator('#modal')).toBeHidden();
+  await expect(meal(page, 1)).toContainText('nappulapäivä');
+  await expect(meal(page, 1)).toContainText('1,1 dl');
+  await meal(page, 1).click();
+  await expect(toast(page)).toContainText('Iltaruoka kirjattu');
+  await expect(page.locator('#stock')).toContainText('5 kg'); // 44 g pois 5 kg:sta → 4,96 → näkyy 5 kg
+  // Asetus säilyy uudelleenlatauksessa
+  await page.reload();
+  await expect(page.locator('[data-day="today"][data-v="kuiva"]')).toHaveClass(/on/);
+});

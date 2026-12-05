@@ -11,6 +11,8 @@ Mauno-cockerspanielin ruokinnan seurantasovellus. Toimii puhelimessa asennettava
 ## Ominaisuudet
 
 - **Käyttöönottokysely:** nimi, kuva (sivun värit poimitaan kuvasta), ikä ja paino, päiväannos grammoina tai desilitroina, ateriat (kuiva g/dl, märkä g/prk, raaka lihapullat kpl) ja varastot.
+- **Energian mukainen päiväannos:** päiväannos annetaan kuivaruokana, ja raaka- ja märkäruoka muutetaan kuivaruoaksi energiasisällön (kcal / 100 g) mukaan. 180 g raakaruokaa ei siis vastaa 180 g nappulaa.
+- **Nappulapäivä:** jokaiselle päivälle voi valita *Lihapullat* tai *Nappulat* (tänään ja huomenna). Nappulapäivänä lihapulla-ateriat vaihtuvat energialtaan vastaavaan määrään kuivaruokaa, eikä sille päivälle lasketa sulatettavaa. Jos lihapullat eivät ole sulaneet, sovellus tarjoaa nappulapäivää.
 - **Ateriakirjaus yhdellä napautuksella**, tuplaruokinnan esto ja kumoa-toiminto.
 - **Kuivaruoka:** säkin ennuste kulutuksen perusteella ja varoitus ennen loppumista.
 - **Lihapullat:** pakastin, jääkaappi, sulatus ja muistutus ottaa huomisen pullat sulamaan.

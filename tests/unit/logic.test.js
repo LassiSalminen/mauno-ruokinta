@@ -65,3 +65,29 @@ test('reminders: päivittäinen varastomuistutus klo 10 jälkeen', () => {
 test('reminders: ei mitään ennen käyttöönottoa', () => {
   assert.deepEqual(L.reminders({ cfg: { setupDone: false } }, at('2026-11-16', '18:00')), []);
 });
+
+test('energia: 180 g raakaruokaa ei ole sama kuin 180 g kuivaruokaa', () => {
+  const c = L.cfgOf({ cfg: { kcalKib: 360, kcalRaw: 180, kcalWet: 90 } });
+  assert.equal(L.feedEq(c, { g: 180 }), 180);
+  assert.equal(L.feedEq(c, { g: 180, raw: 4 }), 90);
+  assert.equal(L.feedEq(c, { g: 400, wet: true, cans: 1 }), 100);
+  const st = { cfg: { ...c, setupDone: true }, feeds: [{ t: at('2026-11-16', '07:40'), g: 80, slot: 0 }, { t: at('2026-11-16', '17:10'), g: 100, raw: 2, slot: 1 }] };
+  assert.equal(L.foodToday(st, at('2026-11-16', '18:00')), 130);
+  assert.equal(L.kcalToday(st, at('2026-11-16', '18:00')), 468);
+});
+
+test('nappulapäivä: lihapullat korvataan kuivaruoalla eikä huomiseksi sulateta', () => {
+  const st = base({ rawBase: { freezer: 20, fridge: 0, t: 0 } });
+  const now = at('2026-11-16', '17:30');
+  assert.equal(L.rawNeed(st, now), 4); // tänään 2 + huomenna 2
+  st.cfg = { ...st.cfg, dayTypes: { '2026-11-17': 'kuiva' } };
+  assert.equal(L.rawNeed(st, now), 2); // huominen on nappulapäivä
+  st.cfg.dayTypes['2026-11-16'] = 'kuiva';
+  assert.equal(L.rawNeed(st, now), 0);
+  const sl = L.slotsFor(L.cfgOf(st), now);
+  assert.equal(sl[1].p.type, 'kuiva');
+  assert.ok(sl[1].swapped);
+  assert.equal(sl[1].g, Math.round(100 * 160 / 370));
+  assert.equal(L.reminders(st, now).filter(r => r.key.startsWith('thaw')).length, 0);
+  assert.deepEqual(Object.keys(L.pruneDayTypes({ '2026-10-01': 'kuiva', '2026-11-15': 'kuiva' }, now)), ['2026-11-15']);
+});

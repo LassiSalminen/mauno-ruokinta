@@ -39,7 +39,10 @@ async function onboard(page) {
   await page.click('[data-unit="dl"][data-i="0"]');
   await page.click('[data-type="raaka"][data-i="1"]');
   await expect(page.locator('[data-amt="0"]')).toHaveValue('2');
-  await expect(page.locator('[data-amt="1"]')).toHaveValue('2');
+  // Energian mukaan jaettuna 80 g kuivaruokaa vastaa 4 lihapullaa (160 vs. 370 kcal/100 g); käytetään 2 kpl
+  await expect(page.locator('[data-amt="1"]')).toHaveValue('4');
+  await expect(page.locator('#wKcalRaw')).toHaveValue('160');
+  await page.fill('[data-amt="1"]', '2');
   await next.click();
 
   await page.fill('#wStock', '5');

@@ -33,6 +33,8 @@ await mkdir('docs', { recursive: true });
 const browser = await chromium.launch();
 for (const [file, viewport] of [['docs/mobiili.png', { width: 390, height: 1100 }], ['docs/tyopoyta.png', { width: 1100, height: 860 }]]) {
   const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, locale: 'fi-FI', timezoneId: 'Europe/Helsinki', serviceWorkers: 'block' });
+  // Paikallinen tila: oikea Firebase-config korvataan tyhjällä
+  await ctx.route('**/src/firebase-config.js', r => r.fulfill({ contentType: 'text/javascript', body: "window.FIREBASE_CONFIG={apiKey:''};" }));
   const page = await ctx.newPage();
   await page.clock.setFixedTime(NOW);
   await page.addInitScript(d => localStorage.setItem('koira-ruokinta-v1', JSON.stringify(d)), data);

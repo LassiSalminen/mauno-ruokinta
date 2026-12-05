@@ -11,6 +11,11 @@ Itsenäisesti tehdyt oletuspäätökset ja niiden perustelut.
 - `rawState`, `rawNeed`, `stockG`, `kibRate`, `slotsOf` ym. siirrettiin muuttamattomina `src/logic.js`:ään puhtaiksi funktioiksi (`(tila, nyt)`). Sovellus kutsuu niitä ohuiden kääreiden kautta, ja muistutusskripti käyttää täsmälleen samaa koodia.
 - Päivän raja lasketaan ajoympäristön paikallisessa ajassa. Muistutus-workflow ajetaan siksi `TZ=Europe/Helsinki`.
 
+## Energia ja nappulapäivä
+- **Päiväannos on kuivaruokagrammoina.** Ruokintataulukot ilmoittavat yleensä kuivaruoan määrän painon mukaan. Raaka- ja märkäruoka muunnetaan kuivaruoaksi energiasisällön suhteella. Oletukset ovat kuivaruoka 370, raakaruoka 160 ja märkäruoka 90 kcal / 100 g, ja ne voi muuttaa asetuksissa pakkauksen mukaan.
+- **Varaston kulutus lasketaan edelleen oikeina grammoina.** Energiamuunnos koskee vain päiväannosta ja "syönyt / jäljellä" -lukuja.
+- **Päivävalinta tallennetaan asetuksiin (`cfg.dayTypes`, esim. `{"2026-12-06":"kuiva"}`).** Erillistä kokoelmaa ei tarvita, joten sama tieto on käytössä myös muistutusskriptissä. Yli 2 viikkoa vanhat valinnat siivotaan pois.
+
 ## Firebase
 - **Adapteri toteuttaa saman rajapinnan kuin `window.claude.use('db'|'user')`.** Sovelluslogiikkaan ei tarvinnut koskea. Erot Firestoreen tasataan adapterissa: `snapshot.exists` on ominaisuus eikä metodi, ja virhekoodit muunnetaan (`resource-exhausted` → `quota_exceeded` jne.).
 - **Kirjoitukset kuitataan viimeistään 1,5 s jälkeen.** Offline-tilassa Firestore jonottaa kirjoituksen, ja käyttöliittymä jatkaa heti. Pelkkä `await setDoc` jäisi offline-tilassa roikkumaan.
