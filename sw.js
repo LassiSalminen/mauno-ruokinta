@@ -1,5 +1,5 @@
 /* Maunon ruokinta – service worker: offline-välimuisti ja push-ilmoitukset. */
-const VERSION = 'mauno-v11';
+const VERSION = 'mauno-v12';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'data/ruoat.json', 'src/logic.js', 'src/firebase-config.js', 'src/firebase-adapter.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png'];
 
@@ -15,7 +15,8 @@ self.addEventListener('activate', e => {
 async function networkFirst(req) {
   const cache = await caches.open(VERSION);
   try {
-    const res = await fetch(req);
+    // cache:'no-cache' ohittaa selaimen HTTP-välimuistin (GitHub Pages: max-age=600) → päivitykset näkyvät heti
+    const res = await fetch(req, { cache: 'no-cache' });
     if (res.ok) cache.put(req, res.clone());
     return res;
   } catch (e) {
