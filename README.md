@@ -11,10 +11,11 @@ Mauno-cockerspanielin ruokinnan seurantasovellus. Toimii puhelimessa asennettava
 ## Ominaisuudet
 
 - **Käyttöönottokysely:** nimi, kuva (sivun värit poimitaan kuvasta), ikä ja paino, päiväannos grammoina tai desilitroina, ateriat (kuiva g/dl, märkä g/prk, raaka lihapullat kpl) ja varastot.
-- **Energian mukainen päiväannos:** päiväannos annetaan kuivaruokana, ja raaka- ja märkäruoka muutetaan kuivaruoaksi energiasisällön (kcal / 100 g) mukaan. 180 g raakaruokaa ei siis vastaa 180 g nappulaa.
+- **Kalorit:** päivän tavoite on kerroin × paino<sup>0,75</sup> (oletuskerroin 95, muutettavissa asetuksissa; 110 aktiiviselle). Etusivulla näkyy päivän kcal / tavoite. Jokaisen aterian energia lasketaan ruoan tiedoista: kuivaruoka grammoista, raakaruoka kappaleet × pullan paino.
 - **Nappulapäivä:** jokaiselle päivälle voi valita *Lihapullat* tai *Nappulat* (tänään ja huomenna). Nappulapäivänä lihapulla-ateriat vaihtuvat energialtaan vastaavaan määrään kuivaruokaa, eikä sille päivälle lasketa sulatettavaa. Jos lihapullat eivät ole sulaneet, sovellus tarjoaa nappulapäivää.
 - **Seka-ateria:** samalla aterialla lihapullia ja nappulaa. Raakaosuus vähenee jääkaapista ja nappulaosuus säkistä.
-- **Ruokatietokanta (📦 Varasto → 📚 Ruokatietokanta):** ruokien valmistaja, energia (kcal / 100 g), pullan tai purkin paino ja valmistajan ruokintataulukko. Energian voi laskea pakkauksen ravintotiedoista. Asetuksissa ruoan voi valita listalta, jolloin energia, pullan paino ja suositeltu päiväannos koiran painon mukaan täyttyvät valmiiksi.
+- **Ruoat (📦 Varasto → 📚 Ruoat ja ravintotiedot):** ruokien tiedot tulevat tiedostosta [`data/ruoat.json`](data/ruoat.json): energia, pullan paino, proteiini, rasva, Ca, P ja vertailu FEDIAF-minimeihin per 1000 kcal. Arvioidut arvot on merkitty *arvio*-merkillä. Jos pullan paino puuttuu (MUSH), sovellus kysyy sen kerran ja tallentaa vastauksen.
+- **Enimmäisosuus:** jos ruoalla on `max_osuus_energiasta` (kalkkunan jauheliha 15 %), etusivulla näkyy varoitus, kun päivän osuus ylittyy.
 - **Ateriakirjaus yhdellä napautuksella**, tuplaruokinnan esto ja kumoa-toiminto.
 - **Kuivaruoka:** säkin ennuste kulutuksen perusteella ja varoitus ennen loppumista.
 - **Lihapullat:** pakastin, jääkaappi, sulatus ja muistutus ottaa huomisen pullat sulamaan.
@@ -46,7 +47,7 @@ firestore.rules       pääsy vain households/mauno.members-listan sähköpostei
 scripts/send-reminders.mjs  muistutusten lähettäjä (GitHub Actions, 30 min välein)
 ```
 
-Kaikki data on Firestoressa polun `households/mauno/…` alla: `config/settings`, `stock/base`, `raw/base`, `feeds`, `rawlog`, `purchases`, `notes`, `items`, `foods`, `profiles`, `pushTokens`, `sentReminders`.
+Kaikki data on Firestoressa polun `households/mauno/…` alla: `config/settings`, `stock/base`, `raw/base`, `feeds`, `rawlog`, `purchases`, `notes`, `items`, `profiles`, `pushTokens`, `sentReminders`.
 
 ## Kehitys
 

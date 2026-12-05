@@ -56,8 +56,8 @@ test('omistaja kirjautuu, kotitalous luodaan ja data tallentuu Firestoreen', asy
 
   // Pikakäyttöönotto: nimi ja päiväannos, loput oletuksilla
   await page.fill('#wName', 'Mauno');
-  for (let i = 0; i < 3; i++) await page.click('#wizNext');
-  await page.fill('#wDaily', '180');
+  for (let i = 0; i < 2; i++) await page.click('#wizNext');
+  await page.fill('#wKg', '12.5'); // energiantarve lasketaan painosta
   while ((await page.locator('#wizNext').textContent()) !== 'Aloita 🐾') await page.click('#wizNext');
   await page.click('#wizNext');
   await expect(page.locator('#dogName')).toContainText('Mauno');

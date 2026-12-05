@@ -4,6 +4,7 @@
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const L = require('../src/logic.js');
+L.useFoods(require('../data/ruoat.json').ruoat); // sama ruokatietokanta kuin sovelluksessa
 
 const DRY = process.argv.includes('--dry-run');
 const HID = process.env.HOUSEHOLD || 'mauno';

@@ -11,15 +11,18 @@ Itsenäisesti tehdyt oletuspäätökset ja niiden perustelut.
 - `rawState`, `rawNeed`, `stockG`, `kibRate`, `slotsOf` ym. siirrettiin muuttamattomina `src/logic.js`:ään puhtaiksi funktioiksi (`(tila, nyt)`). Sovellus kutsuu niitä ohuiden kääreiden kautta, ja muistutusskripti käyttää täsmälleen samaa koodia.
 - Päivän raja lasketaan ajoympäristön paikallisessa ajassa. Muistutus-workflow ajetaan siksi `TZ=Europe/Helsinki`.
 
-## Energia ja nappulapäivä
-- **Päiväannos on kuivaruokagrammoina.** Ruokintataulukot ilmoittavat yleensä kuivaruoan määrän painon mukaan. Raaka- ja märkäruoka muunnetaan kuivaruoaksi energiasisällön suhteella. Oletukset ovat kuivaruoka 370, raakaruoka 160 ja märkäruoka 90 kcal / 100 g, ja ne voi muuttaa asetuksissa pakkauksen mukaan.
-- **Varaston kulutus lasketaan edelleen oikeina grammoina.** Energiamuunnos koskee vain päiväannosta ja "syönyt / jäljellä" -lukuja.
-- **Päivävalinta tallennetaan asetuksiin (`cfg.dayTypes`, esim. `{"2026-12-06":"kuiva"}`).** Erillistä kokoelmaa ei tarvita, joten sama tieto on käytössä myös muistutusskriptissä. Yli 2 viikkoa vanhat valinnat siivotaan pois.
+## Kalorit ja ruoat
+- **Ruokien lähde on `data/ruoat.json`.** Sovellus lataa sen käynnistyessä, ja service worker pitää sen välimuistissa offline-käyttöä varten. Muistutusskripti lukee saman tiedoston. Tiedoston arvoja ei muuteta koodissa.
+- **Päivän tavoite on kcal:** `kcalK × painoKg^0,75`, jossa `kcalK` on oletuksena 95 ja muutettavissa asetuksissa. Aiempi grammapohjainen päiväannos (`dailyG`) ja "kuivaruoaksi muunnettu" laskenta poistettiin.
+- **Kirjaukseen tallennetaan `kcal` sekä ruoan id (`food` raakaruoalle, `kibFood` kuivaruoalle).** Myöhemmät muutokset ruokatietoihin eivät muuta historiaa. Vanhoille kirjauksille kcal lasketaan.
+- **Pullan paino tulee ruoan `kpl_paino_g`-kentästä.** Jos se on `null` (MUSH), käyttäjä punnitsee pullan kerran, ja arvo tallennetaan asetuksiin (`cfg.kplG[ruoanId]`). Kiinteä `pullaG = 50` poistettiin.
+- **Raakaruoka valitaan aterioittain** (`plan[i].food`), koska käytössä on useita raakaruokia eri pullakoossa (15 g ja 200 g).
+- **Grammoina kirjattu raakaruoka (`rawg`)**, esim. jauheliha "Muu määrä" -ikkunasta, ei vähennä pakastimen tai jääkaapin pullamäärää.
+- **`max_osuus_energiasta`:** päivän energia lasketaan ruoittain, ja tavoitteeseen verrattu ylitys näytetään varoituksena.
+- **Aiempi muokattava ruokatietokanta (Firestore `foods`) poistettiin**, koska `ruoat.json` korvaa sen yhtenä lähteenä.
 
-## Ruokatietokanta
-- **`households/mauno/foods`** on kotitalouden yhteinen lista: `{brand, name, type, kcal, unitG?, table:[{kg,min,max}], note?}`. Firestoren säännöt kattavat sen ilman muutoksia.
-- **Valmistajien lukuja ei keksitä.** Valmiit ehdotukset (Brit Care Sensitive, SMAAK kana & kalkkuna, MUSH Sensitive nauta) tulevat käyttäjän antamista pakkaustiedoista. Brit Caren energia on laskettu ravintotiedoista muokatulla Atwater-kaavalla (NRC 2006), noin 345 kcal / 100 g. Ruokintataulukot lisätään pakkauksista.
-- **Suositus painon mukaan:** taulukon rivien välillä interpoloidaan lineaarisesti, ja taulukon ulkopuolella skaalataan aineenvaihduntapainon (kg^0,75) mukaan.
+## Nappulapäivä
+- **Päivävalinta tallennetaan asetuksiin (`cfg.dayTypes`, esim. `{"2026-12-06":"kuiva"}`).** Nappulapäivänä pulla-ateria korvataan energialtaan samalla määrällä kuivaruokaa. Yli 2 viikkoa vanhat valinnat siivotaan pois.
 
 ## Firebase
 - **Adapteri toteuttaa saman rajapinnan kuin `window.claude.use('db'|'user')`.** Sovelluslogiikkaan ei tarvinnut koskea. Erot Firestoreen tasataan adapterissa: `snapshot.exists` on ominaisuus eikä metodi, ja virhekoodit muunnetaan (`resource-exhausted` → `quota_exceeded` jne.).

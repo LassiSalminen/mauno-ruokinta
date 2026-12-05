@@ -2,6 +2,8 @@ process.env.TZ = 'Europe/Helsinki';
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const L = require('../../src/logic.js');
+const DB = require('../../data/ruoat.json');
+L.useFoods(DB.ruoat);
 
 const at = (d, hm) => new Date(`${d}T${hm}:00`).getTime();
 // Aamulla 80 g kuivaa (slot 0), illalla 2 lihapullaa (slot 1)
@@ -66,56 +68,103 @@ test('reminders: ei mitään ennen käyttöönottoa', () => {
   assert.deepEqual(L.reminders({ cfg: { setupDone: false } }, at('2026-11-16', '18:00')), []);
 });
 
-test('energia: 180 g raakaruokaa ei ole sama kuin 180 g kuivaruokaa', () => {
-  const c = L.cfgOf({ cfg: { kcalKib: 360, kcalRaw: 180, kcalWet: 90 } });
-  assert.equal(L.feedEq(c, { g: 180 }), 180);
-  assert.equal(L.feedEq(c, { g: 180, raw: 4 }), 90);
-  assert.equal(L.feedEq(c, { g: 400, wet: true, cans: 1 }), 100);
-  const st = { cfg: { ...c, setupDone: true }, feeds: [{ t: at('2026-11-16', '07:40'), g: 80, slot: 0 }, { t: at('2026-11-16', '17:10'), g: 100, raw: 2, slot: 1 }] };
-  assert.equal(L.foodToday(st, at('2026-11-16', '18:00')), 130);
-  assert.equal(L.kcalToday(st, at('2026-11-16', '18:00')), 468);
+const SM = 'smaak-kana-kalkkuna', MUSH = 'mush-sensitive-nauta', JAUHE = 'smaak-kalkkunan-jauheliha', BRIT = 'brit-care-gf-sensitive-peura';
+
+test('ruoat.json: jokaisella ruoalla on perustiedot ja arvioidut kentät ovat olemassa', () => {
+  assert.ok(DB.ruoat.length >= 5);
+  for (const f of DB.ruoat) {
+    assert.ok(f.id && f.nimi && ['kuiva', 'raaka', 'markä'].includes(f.tyyppi), f.id);
+    assert.ok(f.kcal_100g > 0, f.id);
+    for (const k of f.arvioita) assert.ok(k in f, `${f.id}: ${k}`);
+  }
 });
 
-test('nappulapäivä: lihapullat korvataan kuivaruoalla eikä huomiseksi sulateta', () => {
-  const st = base({ rawBase: { freezer: 20, fridge: 0, t: 0 } });
+test('kcal-tavoite: kerroin × paino^0,75', () => {
+  assert.equal(L.kcalTarget(L.cfgOf({ cfg: { weightKg: 12.5 } })), DB._info.energiantarve.mauno_kcal_pv); // 632
+  assert.equal(L.kcalTarget(L.cfgOf({ cfg: { weightKg: 12.5, kcalK: 110 } })), 731);
+  assert.equal(L.DEF.pullaG, undefined); // kiinteä 50 g poistettu
+});
+
+test('aterian kcal: kuivaruoka grammoista, raakaruoka kpl × kpl_paino_g', () => {
+  const c = L.cfgOf({ cfg: { kibFood: BRIT, plan: [{ type: 'kuiva', unit: 'g', g: 87 }, { type: 'raaka', n: 11, food: SM }] } });
+  const sl = L.slotsOf(c);
+  assert.deepEqual(sl.map(s => [s.g, s.kcal]), [[87, 317], [165, 310]]);
+  assert.equal(sl[1].food.id, SM);
+});
+
+test('pullan paino: ruoasta, puuttuessa käyttäjän tallentama arvo', () => {
+  const p = { type: 'raaka', n: 2, food: MUSH };
+  assert.equal(L.kplGOf(L.cfgOf({}), L.foodById(SM)), 15);
+  assert.ok(L.needsKplG(L.cfgOf({}), p));
+  const c = L.cfgOf({ cfg: { kplG: { [MUSH]: 25 } } });
+  assert.ok(!L.needsKplG(c, p));
+  assert.equal(L.slotGOf(c, p), 50);
+  assert.equal(L.slotKcalOf(c, p), 87.5);
+});
+
+test('kirjauksen kcal: raaka, seka ja tallennettu arvo; päivän summa', () => {
+  const c = L.cfgOf({ cfg: { kibFood: BRIT } });
+  assert.equal(L.feedKcal(c, { g: 150, raw: 10, food: SM }), 282);
+  assert.equal(L.feedKcal(c, { g: 190, raw: 10, kib: 40, food: SM, kibFood: BRIT }), Math.round(282 + 145.6));
+  assert.equal(L.feedKcal(c, { g: 80, kibFood: BRIT }), 291);
+  assert.equal(L.feedKcal(c, { g: 80, kcal: 300 }), 300);
+  const st = { cfg: { ...c, setupDone: true }, feeds: [{ t: at('2026-11-16', '07:40'), g: 80, kibFood: BRIT }, { t: at('2026-11-16', '17:10'), g: 150, raw: 10, food: SM }] };
+  assert.equal(L.kcalToday(st, at('2026-11-16', '18:00')), 291 + 282);
+});
+
+test('energiaosuus: kalkkunan jauheliha yli 15 % → varoitus', () => {
+  const now = at('2026-11-16', '18:00');
+  const st = { cfg: { weightKg: 12.5, setupDone: true }, feeds: [{ t: at('2026-11-16', '12:00'), g: 50, rawg: true, food: JAUHE }] };
+  assert.deepEqual(L.shareWarnings(st, now), []); // 75 kcal = 12 %
+  st.feeds[0].g = 100; // 150 kcal = 24 %
+  const w = L.shareWarnings(st, now);
+  assert.equal(w.length, 1);
+  assert.equal(w[0].food.id, JAUHE);
+  assert.equal(Math.round(w[0].share * 100), 24);
+  assert.equal(w[0].maxG, 63);
+  // grammoina kirjattu raakaruoka ei vähennä pullavarastoa eikä kuivaruokasäkkiä
+  assert.equal(L.kibGOfF(st.feeds[0]), 0);
+  assert.equal(L.rawState({ ...st, rawBase: { freezer: 10, fridge: 2, t: 0 } }, now).fr, 2);
+});
+
+test('nappulapäivä: pullat korvataan energialtaan vastaavalla kuivaruoalla eikä huomiseksi sulateta', () => {
+  const c = { ...cfg, kibFood: BRIT, plan: [{ type: 'kuiva', unit: 'g', g: 80 }, { type: 'raaka', n: 2, food: SM }] };
+  const st = base({ cfg: c, rawBase: { freezer: 20, fridge: 0, t: 0 } });
   const now = at('2026-11-16', '17:30');
-  assert.equal(L.rawNeed(st, now), 4); // tänään 2 + huomenna 2
-  st.cfg = { ...st.cfg, dayTypes: { '2026-11-17': 'kuiva' } };
-  assert.equal(L.rawNeed(st, now), 2); // huominen on nappulapäivä
+  assert.equal(L.rawNeed(st, now), 4);
+  st.cfg = { ...c, dayTypes: { '2026-11-17': 'kuiva' } };
+  assert.equal(L.rawNeed(st, now), 2);
   st.cfg.dayTypes['2026-11-16'] = 'kuiva';
   assert.equal(L.rawNeed(st, now), 0);
   const sl = L.slotsFor(L.cfgOf(st), now);
   assert.equal(sl[1].p.type, 'kuiva');
   assert.ok(sl[1].swapped);
-  assert.equal(sl[1].g, Math.round(100 * 160 / 370));
+  assert.equal(sl[1].g, Math.round(30 * 1.88 / 364 * 100)); // 2 × 15 g × 188 kcal → kuivaruokana
   assert.equal(L.reminders(st, now).filter(r => r.key.startsWith('thaw')).length, 0);
   assert.deepEqual(Object.keys(L.pruneDayTypes({ '2026-10-01': 'kuiva', '2026-11-15': 'kuiva' }, now)), ['2026-11-15']);
 });
 
-test('seka-ateria: lihapullat + nappula samalla aterialla', () => {
-  const c = { ...cfg, kcalKib: 370, kcalRaw: 160, plan: [{ type: 'kuiva', unit: 'dl', dl: 2 }, { type: 'seka', n: 2, unit: 'g', g: 40 }] };
+test('seka-ateria: pullat + nappula samalla aterialla', () => {
+  const c = { ...cfg, kibFood: BRIT, plan: [{ type: 'kuiva', unit: 'dl', dl: 2 }, { type: 'seka', n: 2, food: SM, unit: 'g', g: 40 }] };
   const sl = L.slotsOf(L.cfgOf({ cfg: c }));
-  assert.equal(sl[1].g, 140);
-  assert.equal(sl[1].eq, Math.round(100 * 160 / 370 + 40));
+  assert.equal(sl[1].g, 70);
+  assert.equal(sl[1].kcal, Math.round(30 * 1.88 + 40 * 3.64));
   assert.ok(L.hasRawC(c) && L.hasKibC(c));
   assert.equal(L.rawPerDayC(c), 2);
   assert.equal(L.kibPerDayC(c), 120);
-  const f = { t: at('2026-11-16', '17:10'), g: 140, raw: 2, kib: 40, slot: 1 };
+  const f = { t: at('2026-11-16', '17:10'), g: 70, raw: 2, kib: 40, food: SM, slot: 1 };
   const st = base({ cfg: { ...c, setupDone: true }, base: { g: 5000, t: 0 }, rawBase: { freezer: 20, fridge: 4, t: 0 }, feeds: [f] });
   assert.equal(L.stockG(st), 4960);
   assert.equal(L.rawState(st, at('2026-11-16', '18:00')).fr, 2);
-  assert.equal(L.foodToday(st, at('2026-11-16', '18:00')), Math.round(100 * 160 / 370 + 40));
-  // nappulapäivänä seka-ateria muuttuu kokonaan kuivaruoaksi
-  const kib = L.slotsFor({ ...c, dayTypes: { '2026-11-16': 'kuiva' } }, at('2026-11-16', '12:00'))[1];
-  assert.equal(kib.p.type, 'kuiva');
-  assert.ok(Math.abs(kib.g - sl[1].eq) <= 2); // desilitroiksi pyöristettynä (aamun yksikkö dl)
 });
 
-test('ruokatietokanta: taulukon luku, suositus ja energia ravintotiedoista', () => {
-  const t = L.parseTable('5 kg: 90–110\n10 kg: 150-180\n15kg 200 - 240\n20,5: 260');
-  assert.deepEqual(t.map(r => r.kg), [5, 10, 15, 20.5]);
-  assert.deepEqual(L.recommend({ table: t }, 13), { min: 180, max: 216 });
-  assert.equal(L.recommend({ table: [] }, 13), null);
-  assert.equal(L.kcalFromAnalysis({ protein: 25, fat: 14, moisture: 10, ash: 8.5, fiber: 3 }), 345); // Brit Care Sensitive
-  assert.equal(L.tableText([{ kg: 10, min: 150, max: 180 }]), '10 kg: 150–180');
+test('ravintoarvot vs. FEDIAF per 1000 kcal', () => {
+  const fed = DB.fediaf_min_per_1000kcal;
+  const j = Object.fromEntries(L.nutrientCheck(L.foodById(JAUHE), fed).map(r => [r.key, r.ok]));
+  assert.equal(j.kalsium_pct, false);
+  assert.equal(j.ca_p, false);
+  assert.equal(j.proteiini_pct, true);
+  const b = Object.fromEntries(L.nutrientCheck(L.foodById(BRIT), fed).map(r => [r.key, r.ok]));
+  assert.ok(b.proteiini_pct && b.kalsium_pct && b.ca_p);
+  assert.equal(Math.round(L.per1000(L.foodById(SM), 'proteiini_pct')), 91);
 });

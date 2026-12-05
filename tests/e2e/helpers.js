@@ -16,8 +16,9 @@ async function prepare(page, time = NOON) {
 }
 
 /**
- * Käyttöönottokysely: päiväannos 4 dl (160 g), aamulla kuivaa 2 dl, illalla 2 lihapullaa,
- * kuivaruokaa 5 kg, pakastimessa 20 ja jääkaapissa 2 pullaa, varastossa namit 3 pss ja märkäruoka 2 prk.
+ * Käyttöönottokysely: Mauno 12,5 kg → tavoite 632 kcal (95 × 12,5^0,75). Aamulla 2 dl Brit Carea (80 g = 291 kcal),
+ * illalla 12 SMAAK kana & kalkkuna -pullaa (12 × 15 g = 180 g = 338 kcal). Kuivaruokaa 5 kg, pakastimessa 60 ja
+ * jääkaapissa 12 pullaa, varastossa namit 3 pss ja märkäruoka 2 prk.
  */
 async function onboard(page) {
   await page.goto('./');
@@ -29,26 +30,30 @@ async function onboard(page) {
   await expect(page.locator('#wizBody h2')).toContainText('Lisää kuva');
   await next.click();
   await page.fill('#wBreed', 'cockerspanieli');
+  await page.fill('#wKg', '12.5');
   await next.click();
 
-  await page.click('#wDU [data-u="dl"]');
-  await page.fill('#wDaily', '4');
+  // Energiantarve: paino tulee edellisestä vaiheesta, kerroin 95, kuivaruoka Brit Care (ruoat.json)
+  await expect(page.locator('#wizBody h2')).toContainText('Paljonko energiaa');
+  await expect(page.locator('#wTarget')).toHaveText('≈ 632 kcal / päivä');
+  await expect(page.locator('[data-kibfood="brit-care-gf-sensitive-peura"]')).toHaveClass(/on/);
   await next.click();
 
-  await expect(page.locator('#wizBody h2')).toHaveText('Miten päivän 160 g jaetaan?');
+  await expect(page.locator('#wizBody h2')).toHaveText('Miten päivän 632 kcal jaetaan?');
   await page.click('[data-unit="dl"][data-i="0"]');
   await page.click('[data-type="raaka"][data-i="1"]');
-  await expect(page.locator('[data-amt="0"]')).toHaveValue('2');
-  // Energian mukaan jaettuna 80 g kuivaruokaa vastaa 4 lihapullaa (160 vs. 370 kcal/100 g); käytetään 2 kpl
-  await expect(page.locator('[data-amt="1"]')).toHaveValue('4');
-  await expect(page.locator('#wKcalRaw')).toHaveValue('160');
-  await page.fill('[data-amt="1"]', '2');
+  await page.click('[data-rawfood="1"][data-fid="smaak-kana-kalkkuna"]');
+  // Energian mukaan 316 kcal = 11 pullaa à 15 g (188 kcal/100 g)
+  await expect(page.locator('[data-amt="1"]')).toHaveValue('11');
+  await page.fill('[data-amt="0"]', '2');
+  await page.fill('[data-amt="1"]', '12');
+  await expect(page.locator('#wTot')).toContainText('✓ Jaettu 629 kcal / 632 kcal');
   await next.click();
 
   await page.fill('#wStock', '5');
   await next.click();
-  await page.fill('#wFz', '20');
-  await page.fill('#wFr', '2');
+  await page.fill('#wFz', '60');
+  await page.fill('#wFr', '12');
   await next.click();
 
   await page.click('#wPick2 [data-p="0"]'); // Namit

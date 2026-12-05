@@ -11,17 +11,17 @@ const NOW = new Date('2026-11-16T18:10:00+02:00').getTime(), H = 36e5, D = 864e5
 const day0 = new Date('2026-11-16T00:00:00+02:00').getTime();
 const feeds = [];
 for (let d = 1; d <= 6; d++) {
-  feeds.push({ id: 'k' + d, t: day0 - d * D + 7.6 * H, g: 80, dl: 2, slot: 0 });
-  feeds.push({ id: 'r' + d, t: day0 - d * D + 17.1 * H, g: 100, raw: 2, slot: 1 });
+  feeds.push({ id: 'k' + d, t: day0 - d * D + 7.6 * H, g: 80, dl: 2, slot: 0, kibFood: 'brit-care-gf-sensitive-peura', kcal: 291 });
+  feeds.push({ id: 'r' + d, t: day0 - d * D + 17.1 * H, g: 180, raw: 12, food: 'smaak-kana-kalkkuna', slot: 1, kcal: 338 });
 }
-feeds.push({ id: 'k0', t: day0 + 7.6 * H, g: 80, dl: 2, slot: 0 });
+feeds.push({ id: 'k0', t: day0 + 7.6 * H, g: 80, dl: 2, slot: 0, kibFood: 'brit-care-gf-sensitive-peura', kcal: 291 });
 const data = {
-  cfg: { dogName: 'Mauno', breed: 'cockerspanieli', age: 'aikuinen', weightKg: 13.5, meals: 2, mealTimes: ['07:30', '17:00'],
-    dailyG: 180, dailyUnit: 'dl', gPerDl: 40, pullaG: 50, bagKg: 12, foodName: 'Kuivaruoka Adult', thawH: 12, alertDays: 7, setupDone: true,
-    plan: [{ type: 'kuiva', unit: 'dl', dl: 2 }, { type: 'raaka', n: 2 }] },
-  base: { g: 6400, t: day0 - 7 * D }, rawBase: { freezer: 24, fridge: 4, t: day0 - 7 * D },
+  cfg: { dogName: 'Mauno', breed: 'cockerspanieli', age: 'aikuinen', weightKg: 12.5, meals: 2, mealTimes: ['07:30', '17:00'],
+    kcalK: 95, kibFood: 'brit-care-gf-sensitive-peura', gPerDl: 40, bagKg: 3, foodName: 'Brit Care Sensitive peura', thawH: 12, alertDays: 7, setupDone: true,
+    plan: [{ type: 'kuiva', unit: 'dl', dl: 2 }, { type: 'raaka', n: 12, food: 'smaak-kana-kalkkuna' }] },
+  base: { g: 2600, t: day0 - 7 * D }, rawBase: { freezer: 120, fridge: 24, t: day0 - 7 * D },
   feeds: feeds.sort((a, b) => b.t - a.t),
-  rawlog: [{ id: 'th1', t: day0 - 5 * D + 19 * H, kind: 'thaw', n: 4 }, { id: 'th2', t: day0 - 3 * D + 19 * H, kind: 'thaw', n: 4 }, { id: 'th3', t: day0 - D + 19 * H, kind: 'thaw', n: 2 }],
+  rawlog: [{ id: 'th1', t: day0 - 5 * D + 19 * H, kind: 'thaw', n: 24 }, { id: 'th2', t: day0 - 3 * D + 19 * H, kind: 'thaw', n: 24 }, { id: 'th3', t: day0 - D + 19 * H, kind: 'thaw', n: 12 }],
   purchases: [], items: [
     { id: 'i1', name: 'Namit', icon: '🍬', unit: 'pss', qty: 1, low: 1, order: 1 },
     { id: 'i2', name: 'Puruluut', icon: '🦴', unit: 'kpl', qty: 6, low: 2, order: 2 },
