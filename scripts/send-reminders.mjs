@@ -18,7 +18,15 @@ const { initializeApp, cert } = await import('firebase-admin/app');
 const { getFirestore, FieldValue } = await import('firebase-admin/firestore');
 const { getMessaging } = await import('firebase-admin/messaging');
 
-initializeApp({ credential: cert(JSON.parse(raw)) });
+const sa = JSON.parse(raw);
+// Avaimen pitää olla samasta projektista kuin sovellus (.firebaserc). Projektin tunnus ei ole salaisuus.
+const expected = JSON.parse(require('node:fs').readFileSync(new URL('../.firebaserc', import.meta.url), 'utf8')).projects?.default;
+console.log(`Service account -avaimen projekti: ${sa.project_id}`);
+if (expected && sa.project_id !== expected) {
+  console.error(`::error::FIREBASE_SERVICE_ACCOUNT on projektista "${sa.project_id}", mutta sovellus käyttää projektia "${expected}". Luo avain oikeasta projektista (Project settings → Service accounts) ja päivitä salaisuus.`);
+  process.exit(1);
+}
+initializeApp({ credential: cert(sa) });
 const db = getFirestore();
 const P = `households/${HID}`;
 const now = Date.now();
