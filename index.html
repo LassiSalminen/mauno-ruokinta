@@ -429,8 +429,8 @@ function render(){
     if(!rs) $('raw').innerHTML = `<div class="empty">Kerro montako lihapullaa on pakastimessa ja jääkaapissa (Korjaa).</div>`;
     else { const days=Math.floor((rs.fz+rs.fr)/Math.max(1,rpd)), need=rawNeed();
       $('raw').innerHTML = `<div class="rawgrid">
-        <div class="rawbox"><span>❄️ Pakastimessa</span><b>${rs.fz}</b> kpl<small>riittää n. ${days} pv</small></div>
-        <div class="rawbox"><span>🧊 Jääkaapissa</span><b>${rs.fr}</b> kpl<small>${rs.thawing?`${rs.ready} valmiina · ${rs.thawing} sulaa klo ${hm(rs.nextReady)}`:'kaikki sulaneita'}</small></div></div>
+        <div class="rawbox"><span>❄️ Pakastimessa</span><b>${rs.fz}</b> kpl${kgTxt(rs.fz)?` <small style="display:inline">≈ ${kgTxt(rs.fz)}</small>`:''}<small>riittää n. ${days} pv</small></div>
+        <div class="rawbox"><span>🧊 Jääkaapissa</span><b>${rs.fr}</b> kpl${kgTxt(rs.fr)?` <small style="display:inline">≈ ${kgTxt(rs.fr)}</small>`:''}<small>${rs.thawing?`${rs.ready} valmiina · ${rs.thawing} sulaa klo ${hm(rs.nextReady)}`:'kaikki sulaneita'}</small></div></div>
         <div class="thawcall ${need>0?'need':'ok'}">${need>0?`🧊 Huomiseksi pitää ottaa sulamaan ${need} kpl<button class="primary" data-act="thawNeed">Otettu</button>`:L.dayType(c,tomorrowT())==='kuiva'?'🥣 Huomenna nappulapäivä – ei sulatettavaa':'✓ Huomisen lihapullat ovat jo jääkaapissa'}</div>`;
       if(need>0 && new Date().getHours()>=17) alerts += `<div class="alert warn">🧊 Muista ottaa ${need} ${pl(need)} sulamaan huomiseksi.<button data-act="thawNeed">Otettu</button></div>`;
       if(days<c.alertDays) alerts += `<div class="alert ${days<3?'crit':'warn'}">❄️ Pakastimen lihapullat riittävät noin ${days} päivää – tee tai osta lisää.</div>`; } }
@@ -545,10 +545,22 @@ function openFix(){ const s=stockG(); openModal('Paljonko kuivaruokaa on jäljel
     + `<p class="note">Arvio riittää – laskenta jatkuu tästä.</p>`, f=>setStock(parseFloat(f.kg)*1000)); }
 function openThaw(){ const need=rawNeed(); openModal('Ota lihapullia sulamaan', numField('Montako kpl','n',need>0?need:rawPerDay(),'1','required')
     + `<p class="note">Sulaminen jääkaapissa n. ${cfg().thawH} h.</p>`, f=>thaw(parseFloat(f.n)), 'Otettu'); }
-function openFreezer(){ openModal('Lihapullia pakastimeen', numField('Montako kpl','n','','1','required placeholder="esim. 30"')
-    + `<p class="note">Uusi erä tehty tai ostettu.</p>`, f=>addFreezer(parseFloat(f.n)), 'Lisää'); }
-function openRawFix(){ const rs=rawState(); openModal('Paljonko lihapullia on nyt?', `<div class="two">${numField('❄️ Pakastimessa','fz',rs?rs.fz:'','1','required')}${numField('🧊 Jääkaapissa','fr',rs?rs.fr:'','1','required')}</div>
-    <p class="note">Jääkaapin pullat merkitään sulaneiksi.</p>`, f=>store.setRawBase({freezer:Math.round(+f.fz||0),fridge:Math.round(+f.fr||0),t:Date.now()}).then(ok=>ok&&toast('Lihapullat päivitetty'))); }
+/* Pullavaraston määrät voi syöttää kiloina tai kappaleina; sisäisesti varasto on kappaleina (sulatus ja ateriat ovat kpl). */
+const rawUnitPref = () => { try{ return localStorage.getItem('mauno-raw-unit') || 'kg'; }catch(e){ return 'kg'; } };
+const kgTxt = n => { const g=L.stockKplG(cfg()); return g ? `${nf(n*g/1000,2)} kg` : ''; };
+function rawAmtField(label, name, kpl, extra=''){ const g=L.stockKplG(cfg()), u=g ? rawUnitPref() : 'kpl';
+  const val = kpl==null||kpl==='' ? '' : u==='kg' ? Math.round(kpl*g/10)/100 : kpl;
+  return `<label class="f">${label}<div style="display:flex;gap:6px"><input name="${name}" type="number" step="any" min="0" inputmode="decimal" value="${val}" ${extra} style="flex:1">
+    <select name="${name}U" style="width:auto">${g?`<option value="kg" ${u==='kg'?'selected':''}>kg</option>`:''}<option value="kpl" ${u==='kpl'?'selected':''}>kpl</option></select></div></label>`; }
+/** Lomakkeen määrä kappaleiksi (kg muunnetaan pullan painolla). */
+function rawAmtOf(f, name){ const v=parseFloat(String(f[name]??'').replace(',','.')); if(!(v>=0)) return null; const u=f[name+'U']||'kpl';
+  try{ localStorage.setItem('mauno-raw-unit', u); }catch(e){}
+  return u==='kg' ? L.kgToKpl(v, L.stockKplG(cfg())) : Math.round(v); }
+const rawKgNote = () => { const g=L.stockKplG(cfg()); return g ? `<p class="note">Kilot muunnetaan kappaleiksi pullan painolla ${nf(g)} g.</p>` : `<p class="note">Kiloina syöttäminen vaatii pullan painon (valitse raakaruoka asetuksissa).</p>`; };
+function openFreezer(){ openModal('Lihapullia pakastimeen', rawAmtField('Määrä','n','','required placeholder="esim. 3"')
+    + `<p class="note">Uusi erä tehty tai ostettu.</p>`+rawKgNote(), f=>addFreezer(rawAmtOf(f,'n')), 'Lisää'); }
+function openRawFix(){ const rs=rawState(); openModal('Paljonko lihapullia on nyt?', `<div class="two">${rawAmtField('❄️ Pakastimessa','fz',rs?rs.fz:'','required')}${rawAmtField('🧊 Jääkaapissa','fr',rs?rs.fr:'','required')}</div>
+    <p class="note">Jääkaapin pullat merkitään sulaneiksi.</p>`+rawKgNote(), f=>store.setRawBase({freezer:rawAmtOf(f,'fz')||0,fridge:rawAmtOf(f,'fr')||0,t:Date.now()}).then(ok=>ok&&toast('Lihapullat päivitetty'))); }
 function openOther(){ const c=cfg();
   const rawOpts = rawFoods().map(f=>{ const kg=L.kplGOf(c,f); return `<option value="raaka:${esc(f.id)}">kpl ${esc(shortName(f))}${kg?` (${nf(kg)} g)`:''}</option><option value="rawg:${esc(f.id)}">g ${esc(shortName(f))}</option>`; }).join('');
   openModal('Kirjaa muu määrä', `<div class="two">${numField('Määrä','amt','','0.1','required')}
@@ -749,11 +761,17 @@ const STEPS = [
   { skip: () => !hasRawC(D),
     render: () => `<h2>Lihapullat</h2><p class="lead">Sivu muistuttaa ottamaan seuraavan päivän pullat sulamaan ja seuraa pakastimen määrää.</p>
       <label class="f">Montako tuntia sulaminen jääkaapissa kestää?<input id="wThaw" type="number" min="1" max="48" inputmode="numeric" value="${D.thawH}"></label>
-      ${editMode?'<p class="note">Määriä voi korjata etusivun "Korjaa"-napista.</p>':`<div class="two"><label class="f">❄️ Pakastimessa nyt (kpl)<input id="wFz" type="number" min="0" inputmode="numeric" value="${D._fz??''}"></label>
-      <label class="f">🧊 Jääkaapissa nyt (kpl)<input id="wFr" type="number" min="0" inputmode="numeric" value="${D._fr??''}"></label></div>`}`,
+      ${editMode?'<p class="note">Määriä voi korjata etusivun "Korjaa"-napista.</p>':(()=>{ const g=L.stockKplG(D), u=g?(D._rawU||'kg'):'kpl';
+        return `<div class="chips small sec" id="wRawU">${g?`<button class="chip ${u==='kg'?'on':''}" data-u="kg">kg</button>`:''}<button class="chip ${u==='kpl'?'on':''}" data-u="kpl">kpl</button></div>
+      <div class="two"><label class="f">❄️ Pakastimessa nyt (${u})<input id="wFz" type="number" min="0" step="any" inputmode="decimal" value="${D._fzIn??''}"></label>
+      <label class="f">🧊 Jääkaapissa nyt (${u})<input id="wFr" type="number" min="0" step="any" inputmode="decimal" value="${D._frIn??''}"></label></div>
+      ${g?`<p class="note">Kilot muunnetaan kappaleiksi pullan painolla ${nf(g)} g.</p>`:''}`; })()}`,
     bind: () => { $('wThaw').oninput=e=>D.thawH=parseFloat(e.target.value)||12;
-      if($('wFz')) $('wFz').oninput=e=>D._fz=e.target.value===''?null:parseInt(e.target.value);
-      if($('wFr')) $('wFr').oninput=e=>D._fr=e.target.value===''?null:parseInt(e.target.value); },
+      const conv=v=>{ if(v==='') return null; const n=parseFloat(String(v).replace(',','.')); const g=L.stockKplG(D);
+        return (g && (D._rawU||'kg')==='kg') ? L.kgToKpl(n,g) : Math.round(n); };
+      if($('wFz')) $('wFz').oninput=e=>{ D._fzIn=e.target.value; D._fz=conv(e.target.value); };
+      if($('wFr')) $('wFr').oninput=e=>{ D._frIn=e.target.value; D._fr=conv(e.target.value); };
+      if($('wRawU')) $('wRawU').onclick=e=>{ const b=e.target.closest('[data-u]'); if(!b) return; D._rawU=b.dataset.u; D._fzIn=D._frIn=''; D._fz=D._fr=null; drawStep(); }; },
     valid: () => true },
   { skip: () => editMode,
     render: () => { D._items = D._items || [];
@@ -796,7 +814,7 @@ $('wizBack').onclick=()=>{ if(step===0){ if(editMode) closeWizard(); return; } d
 $('fileIn').onchange=async e=>{ const f=e.target.files[0]; e.target.value=''; if(!f) return;
   try{ IMG=await readImg(f); Z.zoom=1.6; Z.ox=.5; Z.oy=.42; cropPhoto(); drawStep(); }catch(err){ toast('Kuvaa ei voitu lukea.'); } };
 async function finish(){
-  const c={...D, setupDone:true}; const stock=c._stockKg, fz=c._fz, fr=c._fr; delete c._stockKg; delete c._fz; delete c._fr; delete c._items;
+  const c={...D, setupDone:true}; const stock=c._stockKg, fz=c._fz, fr=c._fr; delete c._stockKg; delete c._fz; delete c._fr; delete c._fzIn; delete c._frIn; delete c._rawU; delete c._items;
   delete c.treatsOn; delete c.treatG; delete c.treatsFromFood; delete c.kcal100; delete c._split;
   // Vanhat kentät: kiinteä pullaG ja grammapohjainen päiväannos korvautuivat ruoat.jsonin tiedoilla ja kcal-tavoitteella
   for(const k of ['pullaG','dailyG','kcalKib','kcalRaw','foodKib','foodRaw','foodWet']) delete c[k];

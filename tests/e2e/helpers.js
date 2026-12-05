@@ -52,6 +52,10 @@ async function onboard(page) {
 
   await page.fill('#wStock', '5');
   await next.click();
+  // Pullavarasto kiloina: 0,9 kg / 15 g = 60 kpl, jääkaapissa 12 kpl
+  await expect(page.locator('#wRawU [data-u="kg"]')).toHaveClass(/on/);
+  await page.fill('#wFz', '0.9');
+  await page.click('#wRawU [data-u="kpl"]');
   await page.fill('#wFz', '60');
   await page.fill('#wFr', '12');
   await next.click();

@@ -63,6 +63,10 @@
   function pruneDayTypes(dt,now){ const out={}, lim=ymd(now-14*DAY); for(const k in (dt||{})) if(k>=lim) out[k]=dt[k]; return out; }
   const hasRawC = c => slotsOf(c).some(s=>hasRawP(s.p));
   const hasKibC = c => slotsOf(c).some(s=>hasKibP(s.p));
+  /** Pullavaraston pullan paino (g): ateriasuunnitelman ensimmäisen raakaruoan pulla. Käytetään kilojen ↔ kappaleiden muunnokseen. */
+  const stockKplG = c => { const s=slotsOf(c).find(x=>hasRawP(x.p)); return s ? kplGOf(c, s.food) : null; };
+  /** kg → kpl pullan painolla (pyöristys lähimpään kokonaiseen). */
+  const kgToKpl = (kg, g) => g > 0 ? Math.round(kg*1000/g) : null;
   const rawPerDayC = c => slotsOf(c).filter(s=>hasRawP(s.p)).reduce((a,s)=>a+s.p.n,0);
   const kibPerDayC = c => slotsOf(c).reduce((a,s)=>a+kibGOfP(c,s.p),0);
 
@@ -137,7 +141,7 @@
     return out; }
 
   const api = {DAY,HOUR,DEF_TIMES,SLOT_NAMES,DEF,PLAN0,dayStart,cfgOf,planOf,slotGOf,slotKcalOf,slotsOf,kcalTarget,hasRawC,hasKibC,rawPerDayC,kibPerDayC,
-    hasRawP,hasKibP,kibGOfP,rawGOfP,needsKplG,kibGOfF,dayType,slotsFor,rawPerDayFor,pruneDayTypes,
+    hasRawP,hasKibP,kibGOfP,rawGOfP,needsKplG,stockKplG,kgToKpl,kibGOfF,dayType,slotsFor,rawPerDayFor,pruneDayTypes,
     useFoods,foods,foodById,kibFoodOf,rawFoodOf,kplGOf,kibKcal,rawKcal,wetKcal,feedKcalParts,feedKcal,kcalToday,shareWarnings,per1000,nutrientCheck,
     isTreat,isKib,todayFeeds,stockG,kibRate,rawState,rawNeed,reminders,ymd};
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.MaunoLogic = api;

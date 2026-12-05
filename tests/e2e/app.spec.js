@@ -270,3 +270,20 @@ test('13. kalkkunan jauheliha yli 15 % päivän energiasta → varoitus', async 
   await expect(page.locator('#alerts')).toContainText('kalkkunan jauheliha: 24 % päivän energiasta');
   await expect(page.locator('#alerts')).toContainText('n. 63 g');
 });
+
+test('14. lihapullavarasto kiloina: lisäys ja korjaus', async ({ page }) => {
+  await onboard(page);
+  await expect(page.locator('.rawbox').first()).toContainText('≈ 0,9 kg'); // 60 × 15 g
+  await page.click('#btnFreezer');
+  await expect(page.locator('#modalForm select[name="nU"]')).toHaveValue('kg');
+  await page.fill('#modalForm input[name="n"]', '1');
+  await page.click('#modalForm button.primary');
+  await expect(toast(page)).toContainText('67 kpl pakastimeen'); // 1000 g / 15 g
+  await expect(page.locator('.rawbox').first()).toContainText('127');
+  await page.click('#btnRawFix');
+  await page.fill('#modalForm input[name="fz"]', '1.5');
+  await page.fill('#modalForm input[name="fr"]', '0.3');
+  await page.click('#modalForm button.primary');
+  expect(await page.evaluate(() => [rawState().fz, rawState().fr])).toEqual([100, 20]);
+  await expect(page.locator('.rawbox').nth(1)).toContainText('≈ 0,3 kg');
+});
