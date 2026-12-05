@@ -5,12 +5,12 @@
  * Niin kauan kuin apiKey on tyhjä, sovellus toimii pelkässä paikallisessa tilassa (localStorage).
  */
 window.FIREBASE_CONFIG = {
-  apiKey: '',
-  authDomain: '',
-  projectId: '',
-  storageBucket: '',
-  messagingSenderId: '',
-  appId: '',
+  apiKey: 'AIzaSyDZUFxPXMc_6G9zOYWW-kWCf4CcKURhn9U',
+  authDomain: 'mauno-ruokinta-5611e.firebaseapp.com',
+  projectId: 'mauno-ruokinta-5611e',
+  storageBucket: 'mauno-ruokinta-5611e.firebasestorage.app',
+  messagingSenderId: '361512013019',
+  appId: '1:361512013019:web:8b3ee52952bc845a3210fe',
 };
 
 /* Web push -avain: Firebase-konsoli → Project settings → Cloud Messaging → Web Push certificates → Key pair. */

@@ -1,3 +1,5 @@
+// Sallii context.route()-sieppauksen myös service workerin pyynnöille (PWA-testit)
+process.env.PW_EXPERIMENTAL_SERVICE_WORKER_NETWORK_EVENTS = '1';
 // @ts-check
 const { defineConfig, devices } = require('@playwright/test');
 

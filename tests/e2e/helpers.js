@@ -3,7 +3,14 @@ const { expect } = require('@playwright/test');
 /** Kiinteä aika: maanantai 16.11.2026 klo 12.00 Helsingin aikaa. */
 const NOON = new Date('2026-11-16T12:00:00+02:00');
 
+/** Testit ajetaan paikallisessa tilassa: oikea Firebase-config korvataan tyhjällä. */
+const LOCAL_CONFIG = "window.FIREBASE_CONFIG={apiKey:''};window.FIREBASE_VAPID_KEY='';window.MAUNO_HOUSEHOLD='mauno';window.MAUNO_OWNER='lassi.salminen3@gmail.com';";
+async function localMode(target) {
+  await target.route('**/src/firebase-config.js', r => r.fulfill({ contentType: 'text/javascript', body: LOCAL_CONFIG }));
+}
+
 async function prepare(page, time = NOON) {
+  await localMode(page);
   await page.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort()); // ei ulkoisia fontteja testeissä
   await page.clock.setFixedTime(time);
 }
@@ -56,4 +63,4 @@ async function onboard(page) {
   await page.clock.setFixedTime(new Date(now + 5 * 60e3));
 }
 
-module.exports = { NOON, prepare, onboard };
+module.exports = { NOON, prepare, onboard, localMode };
