@@ -211,6 +211,11 @@
     }
     ls.set(MKEY + u.uid, '1');
     soft(F.setDoc(F.doc(fdb, HH + '/profiles/' + u.uid), { name: u.displayName || u.email, email: u.email, t: Date.now() }, { merge: true }), 3000).catch(() => {});
+    // Muistutukset päällä tällä laitteella → varmista, että push-token on tallessa (korjaa kesken jääneen tallennuksen)
+    const tok = ls.get(PKEY + u.uid);
+    if (tok && typeof Notification !== 'undefined' && Notification.permission === 'granted')
+      F.setDoc(F.doc(fdb, HH + '/pushTokens/' + u.uid), { uid: u.uid, name: u.displayName || u.email, tokens: F.arrayUnion(tok), t: Date.now() }, { merge: true })
+        .catch(e => { console.warn('push-token', e); ls.set(PKEY + u.uid, ''); renderAcct(u, isOwner); });
     const db = makeDb(F, fdb, HH);
     await migrateLocal(db);
     hideGate();
@@ -227,7 +232,9 @@
       if ((await Notification.requestPermission()) !== 'granted') return msg('Ilmoituslupa evättiin – salli ilmoitukset selaimen asetuksista.');
       const reg = await navigator.serviceWorker.ready;
       const token = await M.getToken(M.getMessaging(app), { vapidKey: root.FIREBASE_VAPID_KEY, serviceWorkerRegistration: reg });
-      await soft(F.setDoc(F.doc(fdb, HH + '/pushTokens/' + u.uid), { uid: u.uid, name: u.displayName || u.email, tokens: F.arrayUnion(token), t: Date.now() }, { merge: true }), 5000);
+      // Odotetaan palvelimen vahvistus (ei pelkkä paikallinen välimuisti), jotta "päällä" pitää paikkansa
+      await Promise.race([F.setDoc(F.doc(fdb, HH + '/pushTokens/' + u.uid), { uid: u.uid, name: u.displayName || u.email, tokens: F.arrayUnion(token), t: Date.now() }, { merge: true }),
+        new Promise((_, rej) => setTimeout(() => rej(new Error('ei yhteyttä – yritä uudelleen')), 15000))]);
       ls.set(PKEY + u.uid, token);
       msg('🔔 Muistutukset käytössä');
       renderAcct(u, isOwner);
