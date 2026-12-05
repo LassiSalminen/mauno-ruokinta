@@ -82,6 +82,26 @@
     const leftToday = slotsFor(c,now).reduce((a,s,i)=>a + (hasRawP(s.p) && !tf.find(f=>f.slot===i) ? s.p.n : 0),0);
     return Math.max(0, leftToday + rawPerDayFor(c, dayStart(now)+DAY+HOUR*12) - rs.fr); }
 
+  /* ---------- ruokatietokanta: valmistajien ruokintasuositukset ----------
+   * food = {brand, name, type:'kuiva'|'raaka'|'markä', kcal (per 100 g), unitG (lihapullan/purkin paino), table:[{kg,min,max}]} */
+  /** Lukee ruokintataulukon tekstistä: rivit muotoa "10 kg: 150–180" tai "13: 175". */
+  function parseTable(text){ const rows=[];
+    for(const line of String(text||'').split(/[\n;]+/)){
+      const m=line.replace(/,/g,'.').match(/(\d+(?:\.\d+)?)\s*(?:kg)?\s*[:=]?\s*(\d+(?:\.\d+)?)\s*(?:g)?\s*(?:[-–—]\s*(\d+(?:\.\d+)?))?/i);
+      if(!m) continue; const kg=+m[1], a=+m[2], b=m[3]!=null?+m[3]:a; if(kg>0 && a>0) rows.push({kg, min:Math.min(a,b), max:Math.max(a,b)}); }
+    return rows.sort((x,y)=>x.kg-y.kg); }
+  const tableText = rows => (rows||[]).map(r=>`${String(r.kg).replace('.',',')} kg: ${r.min===r.max?r.min:r.min+'–'+r.max}`).join('\n');
+  /** Valmistajan suositus annetulle painolle {min,max} g/pv: lineaarinen interpolointi, taulukon ulkopuolella skaalaus painon^0.75 mukaan. */
+  function recommend(food, kg){ const t=(food&&food.table)||[]; if(!t.length || !(kg>0)) return null;
+    const sc=(r,k)=>({min:Math.round(r.min*Math.pow(k/r.kg,.75)), max:Math.round(r.max*Math.pow(k/r.kg,.75))});
+    if(kg<=t[0].kg) return sc(t[0],kg); if(kg>=t[t.length-1].kg) return sc(t[t.length-1],kg);
+    const i=t.findIndex(r=>r.kg>=kg), a=t[i-1], b=t[i], f=(kg-a.kg)/(b.kg-a.kg);
+    return {min:Math.round(a.min+(b.min-a.min)*f), max:Math.round(a.max+(b.max-a.max)*f)}; }
+  /** Arvioi energian (kcal/100 g) ravintotiedoista muokatulla Atwater-kaavalla (NRC 2006):
+   *  3,5 × valkuainen + 8,5 × rasva + 3,5 × hiilihydraatit, hiilihydraatit = 100 − valkuainen − rasva − kosteus − tuhka − kuitu. */
+  function kcalFromAnalysis({protein,fat,moisture=10,ash=0,fiber=0}){ if(!(protein>0) || !(fat>=0)) return null;
+    const nfe=Math.max(0, 100-protein-fat-moisture-ash-fiber); return Math.round(3.5*protein + 8.5*fat + 3.5*nfe); }
+
   /* ---------- muistutukset (GitHub Actions -lähettäjä) ---------- */
   const pad = n => String(n).padStart(2,'0');
   const ymd = t => { const d=new Date(t); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; };
@@ -105,6 +125,6 @@
     return out; }
 
   const api = {DAY,HOUR,DEF_TIMES,SLOT_NAMES,DEF,PLAN0,dayStart,cfgOf,planOf,slotGOf,slotsOf,hasRawC,hasKibC,rawPerDayC,kibPerDayC,dailyOf,hasRawP,hasKibP,kibGOfP,rawGOfP,kibGOfF,dayType,slotsFor,rawPerDayFor,pruneDayTypes,kcalOf,eqFactor,feedType,feedEq,feedKcal,kcalToday,
-    isTreat,isKib,todayFeeds,foodToday,stockG,kibRate,rawState,rawNeed,reminders,ymd};
+    isTreat,isKib,parseTable,tableText,recommend,kcalFromAnalysis,todayFeeds,foodToday,stockG,kibRate,rawState,rawNeed,reminders,ymd};
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.MaunoLogic = api;
 })(typeof self !== 'undefined' ? self : this);

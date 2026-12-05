@@ -16,6 +16,11 @@ Itsenäisesti tehdyt oletuspäätökset ja niiden perustelut.
 - **Varaston kulutus lasketaan edelleen oikeina grammoina.** Energiamuunnos koskee vain päiväannosta ja "syönyt / jäljellä" -lukuja.
 - **Päivävalinta tallennetaan asetuksiin (`cfg.dayTypes`, esim. `{"2026-12-06":"kuiva"}`).** Erillistä kokoelmaa ei tarvita, joten sama tieto on käytössä myös muistutusskriptissä. Yli 2 viikkoa vanhat valinnat siivotaan pois.
 
+## Ruokatietokanta
+- **`households/mauno/foods`** on kotitalouden yhteinen lista: `{brand, name, type, kcal, unitG?, table:[{kg,min,max}], note?}`. Firestoren säännöt kattavat sen ilman muutoksia.
+- **Valmistajien lukuja ei keksitä.** Valmiit ehdotukset (Brit Care Sensitive, SMAAK kana & kalkkuna, MUSH Sensitive nauta) tulevat käyttäjän antamista pakkaustiedoista. Brit Caren energia on laskettu ravintotiedoista muokatulla Atwater-kaavalla (NRC 2006), noin 345 kcal / 100 g. Ruokintataulukot lisätään pakkauksista.
+- **Suositus painon mukaan:** taulukon rivien välillä interpoloidaan lineaarisesti, ja taulukon ulkopuolella skaalataan aineenvaihduntapainon (kg^0,75) mukaan.
+
 ## Firebase
 - **Adapteri toteuttaa saman rajapinnan kuin `window.claude.use('db'|'user')`.** Sovelluslogiikkaan ei tarvinnut koskea. Erot Firestoreen tasataan adapterissa: `snapshot.exists` on ominaisuus eikä metodi, ja virhekoodit muunnetaan (`resource-exhausted` → `quota_exceeded` jne.).
 - **Kirjoitukset kuitataan viimeistään 1,5 s jälkeen.** Offline-tilassa Firestore jonottaa kirjoituksen, ja käyttöliittymä jatkaa heti. Pelkkä `await setDoc` jäisi offline-tilassa roikkumaan.

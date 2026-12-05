@@ -110,3 +110,12 @@ test('seka-ateria: lihapullat + nappula samalla aterialla', () => {
   assert.equal(kib.p.type, 'kuiva');
   assert.ok(Math.abs(kib.g - sl[1].eq) <= 2); // desilitroiksi pyöristettynä (aamun yksikkö dl)
 });
+
+test('ruokatietokanta: taulukon luku, suositus ja energia ravintotiedoista', () => {
+  const t = L.parseTable('5 kg: 90–110\n10 kg: 150-180\n15kg 200 - 240\n20,5: 260');
+  assert.deepEqual(t.map(r => r.kg), [5, 10, 15, 20.5]);
+  assert.deepEqual(L.recommend({ table: t }, 13), { min: 180, max: 216 });
+  assert.equal(L.recommend({ table: [] }, 13), null);
+  assert.equal(L.kcalFromAnalysis({ protein: 25, fat: 14, moisture: 10, ash: 8.5, fiber: 3 }), 345); // Brit Care Sensitive
+  assert.equal(L.tableText([{ kg: 10, min: 150, max: 180 }]), '10 kg: 150–180');
+});

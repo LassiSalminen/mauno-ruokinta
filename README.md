@@ -13,6 +13,8 @@ Mauno-cockerspanielin ruokinnan seurantasovellus. Toimii puhelimessa asennettava
 - **Käyttöönottokysely:** nimi, kuva (sivun värit poimitaan kuvasta), ikä ja paino, päiväannos grammoina tai desilitroina, ateriat (kuiva g/dl, märkä g/prk, raaka lihapullat kpl) ja varastot.
 - **Energian mukainen päiväannos:** päiväannos annetaan kuivaruokana, ja raaka- ja märkäruoka muutetaan kuivaruoaksi energiasisällön (kcal / 100 g) mukaan. 180 g raakaruokaa ei siis vastaa 180 g nappulaa.
 - **Nappulapäivä:** jokaiselle päivälle voi valita *Lihapullat* tai *Nappulat* (tänään ja huomenna). Nappulapäivänä lihapulla-ateriat vaihtuvat energialtaan vastaavaan määrään kuivaruokaa, eikä sille päivälle lasketa sulatettavaa. Jos lihapullat eivät ole sulaneet, sovellus tarjoaa nappulapäivää.
+- **Seka-ateria:** samalla aterialla lihapullia ja nappulaa. Raakaosuus vähenee jääkaapista ja nappulaosuus säkistä.
+- **Ruokatietokanta (📦 Varasto → 📚 Ruokatietokanta):** ruokien valmistaja, energia (kcal / 100 g), pullan tai purkin paino ja valmistajan ruokintataulukko. Energian voi laskea pakkauksen ravintotiedoista. Asetuksissa ruoan voi valita listalta, jolloin energia, pullan paino ja suositeltu päiväannos koiran painon mukaan täyttyvät valmiiksi.
 - **Ateriakirjaus yhdellä napautuksella**, tuplaruokinnan esto ja kumoa-toiminto.
 - **Kuivaruoka:** säkin ennuste kulutuksen perusteella ja varoitus ennen loppumista.
 - **Lihapullat:** pakastin, jääkaappi, sulatus ja muistutus ottaa huomisen pullat sulamaan.
@@ -44,7 +46,7 @@ firestore.rules       pääsy vain households/mauno.members-listan sähköpostei
 scripts/send-reminders.mjs  muistutusten lähettäjä (GitHub Actions, 30 min välein)
 ```
 
-Kaikki data on Firestoressa polun `households/mauno/…` alla: `config/settings`, `stock/base`, `raw/base`, `feeds`, `rawlog`, `purchases`, `notes`, `items`, `profiles`, `pushTokens`, `sentReminders`.
+Kaikki data on Firestoressa polun `households/mauno/…` alla: `config/settings`, `stock/base`, `raw/base`, `feeds`, `rawlog`, `purchases`, `notes`, `items`, `foods`, `profiles`, `pushTokens`, `sentReminders`.
 
 ## Kehitys
 

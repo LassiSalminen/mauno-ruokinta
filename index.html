@@ -79,6 +79,12 @@ input:focus,select:focus{outline:none;border-color:var(--pri)}
 .daybar .chips{display:flex;flex-wrap:nowrap;gap:6px;min-width:0;margin:0}
 .daybar .chip{flex:1;min-width:0;padding:8px 4px;font-size:.88rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .kcal-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px}
+textarea{background:#fff;border:2px solid var(--line);border-radius:12px;padding:10px 12px;width:100%;font:inherit;resize:vertical}
+.food-row{background:#fff;border:2px solid var(--line);border-radius:16px;padding:12px 14px;margin-bottom:8px;display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:8px;align-items:center}
+.food-row .ic{font-size:1.5rem}.food-row b{display:block}.food-row small{display:block;color:var(--muted);font-weight:600;font-size:.84rem;line-height:1.35}
+.food-row.preset{border-style:dashed}
+.food-pick{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.rec{background:var(--pri-l,#eef6e8);border-radius:14px;padding:10px 12px;margin-top:10px;font-weight:700;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .minor button{padding:14px 8px;border-radius:16px;white-space:nowrap}
 .stockline{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .stockline .kg{font-size:2.2rem;font-weight:900}
@@ -259,6 +265,27 @@ label.f input,label.f select{margin-top:5px;color:var(--text);font-weight:600}
     <label class="f">Varoita kun alle<input name="low" type="number" min="0" step="any" inputmode="decimal" value="1"></label></div>
     <button class="primary" style="width:100%">Lisää varastoon</button></form></div>
   <div class="note" style="margin-top:14px">Kuivaruoka ja lihapullat näkyvät etusivun omissa korteissaan. Märkäruokapurkit vähenevät automaattisesti, kun ateria kirjataan purkkeina.</div>
+  <button class="ghost" id="invFoods" style="width:100%;margin-top:14px">📚 Ruokatietokanta</button>
+</div></div>
+<div id="foods" class="wiz" hidden><div class="wiz-in">
+  <div style="display:flex;align-items:center;gap:10px"><h2 style="margin:6px 0;flex:1">📚 Ruoat</h2><button class="ghost" id="foodsClose">✕ Sulje</button></div>
+  <p class="lead" style="margin-bottom:14px">Ruokien energiasisällöt ja valmistajien ruokintataulukot. Asetuksissa voit valita ruoan listalta, jolloin energia ja suositeltu päiväannos täyttyvät valmiiksi.</p>
+  <div id="foodList"></div>
+  <div class="inv-add"><div style="font-weight:800;margin-bottom:8px" id="foodFormTitle">＋ Lisää ruoka</div>
+    <form id="foodForm"><input type="hidden" name="id">
+    <div class="two"><label class="f">Valmistaja<input name="brand" maxlength="40" placeholder="esim. Brit Care"></label>
+    <label class="f">Nimi<input name="name" maxlength="60" required placeholder="esim. Sensitive peura"></label></div>
+    <div class="two"><label class="f">Tyyppi<select name="type"><option value="kuiva">🥣 Kuivaruoka</option><option value="raaka">🥩 Raakaruoka</option><option value="markä">🥫 Märkäruoka</option></select></label>
+    <label class="f">Energia (kcal / 100 g)<input name="kcal" type="number" min="1" step="any" inputmode="decimal" required></label></div>
+    <label class="f">Pullan / purkin paino (g, vapaaehtoinen)<input name="unitG" type="number" min="1" step="any" inputmode="decimal" placeholder="esim. 15"></label>
+    <details class="sec"><summary style="font-weight:800;cursor:pointer">🧮 Laske energia ravintotiedoista</summary>
+      <p class="note" style="margin:6px 0">Jos pakkauksessa ei ole kcal-lukua, syötä ravintotiedot (%). Laskenta: muokattu Atwater-kaava (NRC).</p>
+      <div class="kcal-grid"><label class="f">Valkuainen<input data-an="protein" type="number" step="any" inputmode="decimal"></label><label class="f">Rasva<input data-an="fat" type="number" step="any" inputmode="decimal"></label>
+      <label class="f">Kosteus<input data-an="moisture" type="number" step="any" inputmode="decimal" value="10"></label><label class="f">Tuhka<input data-an="ash" type="number" step="any" inputmode="decimal"></label>
+      <label class="f">Kuitu<input data-an="fiber" type="number" step="any" inputmode="decimal"></label></div>
+      <button type="button" class="ghost" id="foodCalc" style="width:100%;margin-top:8px">Laske energia</button></details>
+    <label class="f sec">Ruokintataulukko (g / päivä)<textarea name="table" rows="4" placeholder="5 kg: 90–110&#10;10 kg: 150–180&#10;15 kg: 200–240"></textarea><span class="note" style="display:block;margin-top:4px">Yksi rivi per paino pakkauksen taulukosta. Väli (150–180) tai yksi luku.</span></label>
+    <div class="two"><button type="button" class="ghost" id="foodCancel" hidden>Peruuta</button><button class="primary" id="foodSave" style="grid-column:span 2">Lisää ruoka</button></div></form></div>
 </div></div>
 <input type="file" id="fileIn" accept="image/*" hidden>
 
@@ -271,7 +298,7 @@ label.f input,label.f select{margin-top:5px;color:var(--text);font-weight:600}
 <script>
 const L = window.MaunoLogic;
 const {DAY,HOUR,DEF_TIMES,SLOT_NAMES,DEF,PLAN0,planOf,slotGOf,slotsOf,hasRawC,hasKibC,isTreat,isKib,dayStart} = L;
-const S = {db:null,user:null,uid:null,local:false,cfg:null,cfgLoaded:false,base:null,rawBase:null,feeds:[],rawlog:[],purchases:[],notes:[],items:[],names:{},asked:new Set(),wizShown:false};
+const S = {db:null,user:null,uid:null,local:false,cfg:null,cfgLoaded:false,base:null,rawBase:null,feeds:[],rawlog:[],purchases:[],notes:[],items:[],foods:[],names:{},asked:new Set(),wizShown:false};
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const nf = (n,d=1) => Number(n).toLocaleString('fi-FI',{maximumFractionDigits:d});
@@ -307,7 +334,8 @@ function extraFields(){ const sl=slotsOf(D); let h='';
   if(sl.some(s=>s.p.type!=='kuiva')){
     const k=[['kuiva','wKcalKib','kcalKib','Kuivaruoka'],['markä','wKcalWet','kcalWet','Märkäruoka'],['raaka','wKcalRaw','kcalRaw','Raakaruoka']].filter(([t])=>t==='kuiva'||sl.some(s=>s.p.type===t||(t==='raaka'&&s.p.type==='seka')));
     h+=`<div class="sec"><div class="lbl">Energiasisältö (kcal / 100 g)</div><p class="note" style="margin:2px 0 6px">Eri ruoissa on eri määrä energiaa: 100 g raakaruokaa vastaa vain noin 40 g kuivaruokaa. Tarkat arvot löytyvät pakkauksesta.</p>
-      <div class="kcal-grid">${k.map(([t,id,key,l])=>`<label class="f">${TYPE_IC[t]} ${l}<input id="${id}" type="number" min="1" inputmode="numeric" value="${D[key]}"></label>`).join('')}</div></div>`; }
+      <div class="kcal-grid">${k.map(([t,id,key,l])=>`<label class="f">${TYPE_IC[t]} ${l}<input id="${id}" type="number" min="1" inputmode="numeric" value="${D[key]}"></label>`).join('')}</div>
+      ${k.map(([t])=>foodChips(t)).join('')}<button type="button" class="ghost" data-openfoods style="margin-top:8px">📚 Ruokatietokanta</button></div>`; }
   return h; }
 const amtOf = p => p.type==='seka' ? `${p.n} ${pl(p.n)} + ${kibTxt(p)} kuivaruokaa` : p.type==='raaka' ? `${p.n} ${pl(p.n)}` : p.type==='markä' ? (p.wunit==='prk' ? `${nf(p.cans,2)} prk märkäruokaa` : `${p.wg} g märkäruokaa`) : (p.unit==='dl' ? `${nf(p.dl)} dl` : `${p.g} g`)+' kuivaruokaa';
 const badgeOf = p => p.type==='seka' ? `${p.n} kpl + ${kibTxt(p)}` : p.type==='raaka' ? `${p.n} kpl` : p.type==='markä' ? (p.wunit==='prk' ? `${nf(p.cans,2)} prk` : `${p.wg} g`) : (p.unit==='dl' ? `${nf(p.dl)} dl` : `${p.g} g`);
@@ -437,8 +465,8 @@ async function w(fn){
     if(e?.code==='invalid_argument'){ goLocal(); toast('Ei tallennusoikeutta jaettuun tietoon – tallennetaan tähän selaimeen. Yritä uudelleen.'); return false; }
     toast(e?.code==='quota_exceeded' ? 'Tallennustila täynnä.' : 'Tallennus epäonnistui – yritä uudelleen.'); return false; } }
 const LKEY='koira-ruokinta-v1';
-function saveLocal(){ try{ localStorage.setItem(LKEY,JSON.stringify({cfg:S.cfg,base:S.base,rawBase:S.rawBase,feeds:S.feeds,rawlog:S.rawlog,purchases:S.purchases,notes:S.notes,items:S.items})); }catch(e){ toast('Selaimen tallennus ei ole käytettävissä.'); } }
-function loadLocal(){ try{ const d=JSON.parse(localStorage.getItem(LKEY)||'{}'); Object.assign(S,{cfg:d.cfg||null,base:d.base||null,rawBase:d.rawBase||null,feeds:d.feeds||[],rawlog:d.rawlog||[],purchases:d.purchases||[],notes:d.notes||[],items:d.items||[]}); }catch(e){} }
+function saveLocal(){ try{ localStorage.setItem(LKEY,JSON.stringify({cfg:S.cfg,base:S.base,rawBase:S.rawBase,feeds:S.feeds,rawlog:S.rawlog,purchases:S.purchases,notes:S.notes,items:S.items,foods:S.foods})); }catch(e){ toast('Selaimen tallennus ei ole käytettävissä.'); } }
+function loadLocal(){ try{ const d=JSON.parse(localStorage.getItem(LKEY)||'{}'); Object.assign(S,{cfg:d.cfg||null,base:d.base||null,rawBase:d.rawBase||null,feeds:d.feeds||[],rawlog:d.rawlog||[],purchases:d.purchases||[],notes:d.notes||[],items:d.items||[],foods:d.foods||[]}); }catch(e){} }
 function goLocal(){ S.db=null; S.local=true; S.unsubs?.forEach(u=>u&&u()); loadLocal(); S.cfgLoaded=true; render(); }
 function loc(fn){ const r=fn(); for(const k of ['feeds','rawlog','purchases','notes']) S[k].sort((a,b)=>b.t-a.t); saveLocal(); render(); return Promise.resolve(r ?? true); }
 const addTo = (col,key,obj) => S.db ? w(async()=>(await S.db.collection(col).add(obj)).id) : loc(()=>{ const id=rid(); S[key].push({id,...obj}); return id; });
@@ -453,6 +481,8 @@ const store = {
   addNote: n => addTo('notes','notes',n), delNote: id => delFrom('notes','notes',id),
   setItem: (id,d) => S.db ? w(()=>S.db.collection('items').doc(id).set(d)) : loc(()=>{ S.items=S.items.filter(x=>x.id!==id).concat([{id,...d}]).sort((a,b)=>(a.order||0)-(b.order||0)); }),
   delItem: id => delFrom('items','items',id),
+  setFood: (id,d) => S.db ? w(()=>S.db.collection('foods').doc(id).set(d)) : loc(()=>{ S.foods=S.foods.filter(x=>x.id!==id).concat([{id,...d}]); }),
+  delFood: id => delFrom('foods','foods',id),
 };
 
 /* ---------- toiminnot ---------- */
@@ -578,6 +608,58 @@ $('invList').onclick=e=>{ const b=e.target.closest('[data-inv]'); if(!b) return;
     <label class="f">Varoita kun alle<input name="low" type="number" min="0" step="any" inputmode="decimal" value="${it.low||0}"></label>`,
     f=>saveItem(it,{qty:Math.max(0,parseFloat(f.q)||0), low:Math.max(0,parseFloat(f.low)||0)}).then(()=>renderInv()));
   if(a==='del') openModal(`Poistetaanko ${it.name}?`, '<p class="note">Tuote poistuu varastolistalta.</p>', ()=>store.delItem(it.id).then(()=>renderInv()), 'Poista'); };
+/* ---------- ruokatietokanta ---------- */
+const FTYPE = {kuiva:['🥣','Kuivaruoka'], raaka:['🥩','Raakaruoka'], markä:['🥫','Märkäruoka']};
+/* Valmiit ehdotukset (pakkausten tiedoista). Brit Caren energia on laskettu ravintotiedoista, koska pakkaus ei kerro sitä. */
+const FOOD_PRESETS = [
+  {key:'brit-sensitive', brand:'Brit Care', name:'Grain-free Sensitive peura', type:'kuiva', kcal:345, note:'Energia laskettu ravintotiedoista (valkuainen 25 %, rasva 14 %, kosteus 10 %, tuhka 8,5 %, kuitu 3 %).'},
+  {key:'smaak-kana', brand:'SMAAK', name:'Raakatäysravinto kana & kalkkuna', type:'raaka', kcal:188, unitG:15, note:'15 g pullat.'},
+  {key:'mush-sensitive-nauta', brand:'MUSH', name:'Sensitive nauta', type:'raaka', kcal:175, note:'Pullan paino ei ole tiedossa – punnitse ja lisää se (Muokkaa).'},
+];
+const sortedFoods = () => [...S.foods].sort((a,b)=>(a.brand+a.name).localeCompare(b.brand+b.name,'fi'));
+const foodsOf = t => sortedFoods().filter(f=>f.type===t);
+const foodLbl = f => [f.brand,f.name].filter(Boolean).join(' ');
+function foodInfo(f){ const kg=cfg().weightKg, r=kg?L.recommend(f,kg):null;
+  return [`${nf(f.kcal)} kcal / 100 g`, f.unitG?`${nf(f.unitG)} g / ${f.type==='raaka'?'pulla':'purkki'}`:'', f.table?.length?`taulukossa ${f.table.length} riviä`:'',
+    r?`suositus ${nf(kg)} kg: ${r.min===r.max?r.min:r.min+'–'+r.max} g/pv`:''].filter(Boolean).join(' · '); }
+function renderFoods(){ const list=sortedFoods(), presets=FOOD_PRESETS.filter(p=>!S.foods.some(f=>f.preset===p.key));
+  $('foodList').innerHTML = (list.length ? list.map(f=>`<div class="food-row"><span class="ic">${FTYPE[f.type]?.[0]||'🍽️'}</span>
+      <div><b>${esc(foodLbl(f))}</b><small>${esc(foodInfo(f))}</small>${f.note?`<small>${esc(f.note)}</small>`:''}</div>
+      <button class="ghost" data-food="edit" data-id="${esc(f.id)}">Muokkaa</button><button class="x" data-food="del" data-id="${esc(f.id)}" aria-label="Poista">✕</button></div>`).join('')
+    : `<div class="empty">Ei vielä ruokia. Lisää ehdotus alta tai oma ruoka lomakkeella.</div>`)
+    + (presets.length ? `<div class="lbl sec">Ehdotukset</div>`+presets.map(p=>`<div class="food-row preset"><span class="ic">${FTYPE[p.type][0]}</span>
+      <div><b>${esc(foodLbl(p))}</b><small>${nf(p.kcal)} kcal / 100 g${p.unitG?` · ${p.unitG} g / pulla`:''}</small><small>${esc(p.note)}</small></div>
+      <button class="primary" data-food="preset" data-id="${p.key}" style="grid-column:span 2">＋ Lisää</button></div>`).join('') : ''); }
+function resetFoodForm(){ $('foodForm').reset(); $('foodForm').id.value=''; $('foodFormTitle').textContent='＋ Lisää ruoka'; $('foodSave').textContent='Lisää ruoka'; $('foodCancel').hidden=true; $('foodSave').style.gridColumn='span 2'; }
+function openFoods(){ renderFoods(); resetFoodForm(); $('foods').hidden=false; document.body.style.overflow='hidden'; }
+function closeFoods(){ $('foods').hidden=true; if($('wiz').hidden && $('inv').hidden) document.body.style.overflow=''; if(!$('wiz').hidden && D) drawStep(); }
+$('invFoods').onclick=openFoods; $('foodsClose').onclick=closeFoods; $('foodCancel').onclick=resetFoodForm;
+$('foodCalc').onclick=()=>{ const v={}; document.querySelectorAll('[data-an]').forEach(i=>{ if(i.value!=='') v[i.dataset.an]=parseFloat(i.value.replace(',','.')); });
+  const k=L.kcalFromAnalysis(v); if(k){ $('foodForm').kcal.value=k; toast(`🧮 Energia noin ${k} kcal / 100 g`); } else toast('Syötä vähintään valkuainen ja rasva.'); };
+$('foodList').onclick=e=>{ const b=e.target.closest('[data-food]'); if(!b) return; const a=b.dataset.food;
+  if(a==='preset'){ const p=FOOD_PRESETS.find(x=>x.key===b.dataset.id); if(!p) return; const {key,...d}=p;
+    store.setFood(rid(), {...d, preset:key, table:[], t:Date.now()}).then(ok=>{ if(ok){ renderFoods(); toast(`📚 ${foodLbl(p)} lisätty`); } }); return; }
+  const f=S.foods.find(x=>x.id===b.dataset.id); if(!f) return;
+  if(a==='del') openModal(`Poistetaanko ${foodLbl(f)}?`, '<p class="note">Ruoka poistuu tietokannasta. Asetuksiin jo tallennetut energia-arvot säilyvät.</p>', ()=>store.delFood(f.id).then(()=>renderFoods()), 'Poista');
+  if(a==='edit'){ const F=$('foodForm'); F.id.value=f.id; F.brand.value=f.brand||''; F.name.value=f.name||''; F.type.value=f.type||'kuiva'; F.kcal.value=f.kcal||'';
+    F.unitG.value=f.unitG||''; F.table.value=L.tableText(f.table); $('foodFormTitle').textContent='✏️ Muokkaa ruokaa'; $('foodSave').textContent='Tallenna';
+    $('foodCancel').hidden=false; $('foodSave').style.gridColumn=''; F.scrollIntoView({behavior:'smooth', block:'start'}); } };
+$('foodForm').onsubmit=async e=>{ e.preventDefault(); const F=Object.fromEntries(new FormData($('foodForm'))); const name=String(F.name).trim().slice(0,60); if(!name) return;
+  const old=S.foods.find(x=>x.id===F.id), d={...(old||{}), brand:String(F.brand).trim().slice(0,40), name, type:F.type, kcal:parseFloat(String(F.kcal).replace(',','.'))||0,
+    table:L.parseTable(F.table), t:Date.now()}; delete d.id;
+  const u=parseFloat(String(F.unitG).replace(',','.')); if(u>0) d.unitG=u; else delete d.unitG;
+  if(!(d.kcal>0)) return toast('Anna energia (kcal / 100 g).');
+  if(await store.setFood(F.id||rid(), d)){ resetFoodForm(); renderFoods(); toast(`📚 ${foodLbl(d)} ${old?'päivitetty':'lisätty'}`); } };
+/** Valitsee ruoan asetuksiin: energia, paino ja nimi täyttyvät ruoasta. */
+function pickFood(f){ if(!f || !D) return;
+  if(f.type==='kuiva'){ D.kcalKib=f.kcal; D.foodName=foodLbl(f); D.foodKib=f.id; }
+  if(f.type==='raaka'){ D.kcalRaw=f.kcal; if(f.unitG) D.pullaG=f.unitG; D.foodRaw=f.id; }
+  if(f.type==='markä'){ D.kcalWet=f.kcal; if(f.unitG) D.canG=f.unitG; D.foodWet=f.id; } }
+const FOOD_KEY = {kuiva:'foodKib', raaka:'foodRaw', markä:'foodWet'};
+const foodChips = t => { const fs=foodsOf(t); if(!fs.length) return ''; return `<div class="food-pick">${fs.map(f=>`<button type="button" class="chip ${D[FOOD_KEY[t]]===f.id?'on':''}" data-pickfood="${esc(f.id)}">${esc(foodLbl(f))}</button>`).join('')}</div>`; };
+document.addEventListener('click', e=>{ const b=e.target.closest('[data-pickfood]'); if(!b || !D) return; pickFood(S.foods.find(x=>x.id===b.dataset.pickfood)); D._split=true; drawStep(); });
+document.addEventListener('click', e=>{ if(e.target.closest('[data-openfoods]')) openFoods(); });
+
 $('invForm').onsubmit=async e=>{ e.preventDefault(); const f=Object.fromEntries(new FormData($('invForm'))); const name=String(f.name).trim().slice(0,40); if(!name) return;
   const d={name, unit:f.unit, qty:Math.max(0,parseFloat(f.qty)||0), low:Math.max(0,parseFloat(f.low)||0), icon:iconFor(name), order:Date.now()};
   if(/märkä/i.test(name) && f.unit==='prk') d.link='wet';
@@ -624,12 +706,19 @@ const STEPS = [
       <div style="display:flex;gap:10px;align-items:center"><input class="big-in" id="wDaily" type="number" min="0.1" step="${D.dailyUnit==='dl'?'0.1':'1'}" inputmode="decimal" placeholder="${D.dailyUnit==='dl'?'esim. 4':'esim. 180'}" value="${D.dailyUnit==='dl'?(D.dailyG?+(D.dailyG/D.gPerDl).toFixed(1):''):(D.dailyG??'')}">
         <div class="chips small" id="wDU"><button class="chip ${D.dailyUnit!=='dl'?'on':''}" data-u="g">g</button><button class="chip ${D.dailyUnit==='dl'?'on':''}" data-u="dl">dl</button></div></div>
       ${D.dailyUnit==='dl'?`<label class="f sec">Paljonko 1 dl ruokaa painaa (g)?<input id="wGdl" type="number" min="1" inputmode="numeric" value="${D.gPerDl}"><span class="note" style="display:block;margin-top:4px">Punnitse kerran tai katso säkistä – tyypillisesti 35–45 g.</span></label>`:''}
-      <p class="note sec">Päiväannos löytyy yleensä ruoan pakkauksen ruokintataulukosta koiran painon mukaan.</p>`,
+      <p class="note sec">Päiväannos löytyy yleensä ruoan pakkauksen ruokintataulukosta koiran painon mukaan.</p>
+      <div class="sec"><div class="lbl">Mikä kuivaruoka?</div>${foodChips('kuiva') || '<p class="note" style="margin:4px 0">Ruokatietokannassa ei vielä ole kuivaruokia.</p>'}
+      ${(()=>{ const f=S.foods.find(x=>x.id===D.foodKib); if(!f) return ''; const r=D.weightKg?L.recommend(f,D.weightKg):null, mid=r?Math.round((r.min+r.max)/2):0;
+        return !f.table?.length ? `<div class="rec">${esc(foodLbl(f))}: ruokintataulukkoa ei ole tallennettu. Lisää se ruokatietokantaan, niin saat suosituksen.</div>`
+          : !D.weightKg ? `<div class="rec">Lisää koiran paino edelliseen vaiheeseen, niin näet valmistajan suosituksen.</div>`
+          : `<div class="rec"><span>Valmistajan suositus ${nf(D.weightKg)} kg: <b>${r.min===r.max?r.min:r.min+'–'+r.max} g</b> / pv</span><button type="button" class="primary" id="wUseRec" data-g="${mid}">Käytä ${mid} g</button></div>`; })()}
+      <button type="button" class="ghost" data-openfoods style="margin-top:10px">📚 Ruokatietokanta</button></div>`,
     bind: () => { const i=$('wDaily'); i.focus();
       const setD=()=>{ const v=parseFloat(i.value)||0; D.dailyG = v ? Math.round(D.dailyUnit==='dl' ? v*D.gPerDl : v) : null; D._split=true; navState(); };
       i.oninput=setD; i.onkeydown=e=>{ if(e.key==='Enter' && D.dailyG) next(); };
       $('wDU').onclick=e=>{ const b=e.target.closest('[data-u]'); if(!b) return; D.dailyUnit=b.dataset.u; drawStep(); };
-      if($('wGdl')) $('wGdl').oninput=e=>{ D.gPerDl=parseFloat(e.target.value)||40; setD(); }; },
+      if($('wGdl')) $('wGdl').oninput=e=>{ D.gPerDl=parseFloat(e.target.value)||40; setD(); };
+      if($('wUseRec')) $('wUseRec').onclick=e=>{ D.dailyG=+e.target.dataset.g; D._split=true; drawStep(); }; },
     valid: () => D.dailyG > 0 },
   { render: () => { fixPlan(); if(D._split){ splitAll(); D._split=false; }
       return `<h2>Miten päivän ${D.dailyG} g jaetaan?</h2><p class="lead">Valitse jokaiselle aterialle ruokatyyppi. Määrät on jaettu valmiiksi tasan – muuta tarvittaessa.</p>
@@ -748,6 +837,7 @@ render(); setInterval(()=>{ if($('wiz').hidden) render(); }, 60000);
   S.unsubs.push(db.doc('raw/base').onSnapshot(s=>{ S.rawBase=s.exists?s.data():null; subFeeds(); subRaw(); rr(); }, onErr));
   subFeeds(); subRaw();
   S.unsubs.push(db.collection('notes').orderBy('t','desc').limit(200).onSnapshot(q=>{ S.notes=q.docs.map(d=>({id:d.id,...d.data()})); rr(); }, onErr));
+  S.unsubs.push(db.collection('foods').limit(200).onSnapshot(q=>{ S.foods=q.docs.map(d=>({id:d.id,...d.data()})); rr(); if(!$('foods').hidden) renderFoods(); }, onErr));
   S.unsubs.push(db.collection('items').orderBy('order').limit(100).onSnapshot(q=>{ S.items=q.docs.map(d=>({id:d.id,...d.data()})); rr(); if(!$('inv').hidden) renderInv(); }, onErr));
   S.unsubs.push(db.collection('purchases').orderBy('t','desc').limit(10).onSnapshot(q=>{ S.purchases=q.docs.map(d=>({id:d.id,...d.data()})); rr(); }, onErr));
 })();

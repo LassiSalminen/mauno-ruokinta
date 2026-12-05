@@ -216,3 +216,41 @@ test('10. seka-ateria: lihapullat ja nappula samalla aterialla', async ({ page }
   expect(await page.evaluate(() => stockG())).toBe(4960);
   expect(await page.evaluate(() => rawState().fr)).toBe(0);
 });
+
+test('11. ruokatietokanta: ehdotus, oma ruoka taulukolla ja käyttö asetuksissa', async ({ page }) => {
+  await onboard(page);
+  await page.click('#btnInv');
+  await page.click('#invFoods');
+  await expect(page.locator('#foods')).toBeVisible();
+  // Valmis ehdotus: SMAAK 188 kcal, 15 g pullat
+  await page.locator('.food-row.preset', { hasText: 'SMAAK' }).locator('[data-food="preset"]').click();
+  await expect(page.locator('#foodList .food-row:not(.preset)')).toContainText('SMAAK');
+  // Oma kuivaruoka: energia ravintotiedoista ja ruokintataulukko
+  await page.fill('#foodForm [name="brand"]', 'Testi');
+  await page.fill('#foodForm [name="name"]', 'Nappula');
+  await page.locator('#foodForm summary').click();
+  await page.fill('[data-an="protein"]', '25'); await page.fill('[data-an="fat"]', '14');
+  await page.fill('[data-an="ash"]', '8.5'); await page.fill('[data-an="fiber"]', '3');
+  await page.click('#foodCalc');
+  await expect(page.locator('#foodForm [name="kcal"]')).toHaveValue('345');
+  await page.fill('#foodForm [name="table"]', '10 kg: 150–180\n15 kg: 200–240');
+  await page.click('#foodSave');
+  await expect(page.locator('#foodList')).toContainText('Testi Nappula');
+  await page.click('#foodsClose'); await page.click('#invClose');
+
+  // Asetukset: paino 13 kg → valmistajan suositus 180–216 g
+  await page.click('#btnSettings');
+  for (let i = 0; i < 6 && !(await page.locator('#wKg').count()); i++) await page.click('#wizNext');
+  await page.fill('#wKg', '13');
+  await page.click('#wizNext');
+  await page.locator('[data-pickfood]', { hasText: 'Testi Nappula' }).click();
+  await expect(page.locator('.rec')).toContainText('180–216 g');
+  await page.click('#wUseRec');
+  await expect(page.locator('#wDaily')).toHaveValue(/^(198|5)$/); // g tai dl-tilassa 198/40 ≈ 5 dl
+  await page.click('#wizNext');
+  await expect(page.locator('#wizBody h2')).toContainText('198 g');
+  await page.locator('[data-pickfood]', { hasText: 'SMAAK' }).click();
+  await expect(page.locator('#wPullaG')).toHaveValue('15');
+  await expect(page.locator('#wKcalRaw')).toHaveValue('188');
+  await expect(page.locator('#wKcalKib')).toHaveValue('345');
+});
