@@ -136,7 +136,7 @@
     else {
       const pushOn = ls.get(PKEY + u.uid) && typeof Notification !== 'undefined' && Notification.permission === 'granted';
       el.innerHTML = '<span>👤 ' + esc(u.displayName || u.email) + '</span>'
-        + (pushOn ? '<span>🔔 Muistutukset päällä</span>' : '<button data-fb="push">🔔 Ota muistutukset käyttöön</button>')
+        + (pushOn ? '<button class="ghost" data-fb="repush" title="Tee ilmoitustilaus uudelleen, jos muistutukset eivät tule perille">🔔 Muistutukset päällä · ↻</button>' : '<button data-fb="push">🔔 Ota muistutukset käyttöön</button>')
         + (isOwner ? '<button class="ghost" data-fb="member">👥 Lisää jäsen</button>' : '')
         + '<button class="ghost" data-fb="out">Kirjaudu ulos</button>';
     }
@@ -146,6 +146,7 @@
       if (a === 'login') location.reload();
       if (a === 'out') { await A.signOut(auth); location.reload(); }
       if (a === 'push') enablePush(u, isOwner);
+      if (a === 'repush') enablePush(u, isOwner, true);
       if (a === 'member') addMember();
     };
   }
@@ -233,7 +234,7 @@
     return { sub, ok: !!k && b64u(k) === root.FIREBASE_VAPID_KEY };
   }
 
-  async function enablePush(u, isOwner) {
+  async function enablePush(u, isOwner, force) {
     try {
       if (!root.FIREBASE_VAPID_KEY) return msg('Muistutuksia ei ole vielä määritetty (VAPID-avain puuttuu).');
       if (!('serviceWorker' in navigator) || typeof Notification === 'undefined') return msg('Tämä selain ei tue ilmoituksia. iPhonessa lisää sivu ensin kotinäytölle.');
@@ -243,7 +244,7 @@
       const reg = await navigator.serviceWorker.ready;
       const old = await subMatches(reg);
       const oldTok = ls.get(PKEY + u.uid);
-      if (old && !old.ok) { // tilaus vanhalla avaimella: poistetaan, jotta getToken tekee uuden
+      if (old && (force || !old.ok)) { // tilaus vanhalla avaimella (tai pyydetty uusiksi): poistetaan, jotta getToken tekee uuden
         try { await M.deleteToken(M.getMessaging(app)); } catch (e) {}
         try { await old.sub.unsubscribe(); } catch (e) {}
       }
