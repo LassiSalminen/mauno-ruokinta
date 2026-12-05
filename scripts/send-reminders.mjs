@@ -43,7 +43,9 @@ const t0 = Math.min(L.dayStart(now - 20 * L.DAY), base ? base.t : Infinity, rawB
   db.collection(`${P}/items`).get().then(q => q.docs.map(d => ({ id: d.id, ...d.data() }))),
 ]);
 
-const due = L.reminders(st, now);
+const due = process.env.TEST_PUSH
+  ? [{ key: `test-${now}`, title: `${(cfg && cfg.dogName) || 'Koira'} 🐾`, body: '🔔 Testimuistutus – muistutukset toimivat!' }]
+  : L.reminders(st, now);
 console.log(`${new Date(now).toLocaleString('fi-FI')}: ${due.length} muistutusehdokasta`);
 if (!due.length) process.exit(0);
 

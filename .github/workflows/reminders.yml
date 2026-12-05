@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: '*/30 * * * *'
   workflow_dispatch:
+    inputs:
+      test:
+        description: 'Lähetä testimuistutus kaikille puhelimille heti'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -19,6 +24,7 @@ jobs:
     env:
       FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
       TZ: Europe/Helsinki
+      TEST_PUSH: ${{ inputs.test && '1' || '' }}
     steps:
       - name: Tarkista salaisuus
         id: chk
