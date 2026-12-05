@@ -5,6 +5,7 @@ function createFakeFirestore() {
   const listeners = new Set();
   const fail = { next: null }; // seuraava kirjoitus epäonnistuu tällä virheellä
   const db = { kind: 'db' };
+  const snapOpts = []; // onSnapshot-kutsujen optiot (testit tarkistavat includeMetadataChanges)
 
   const segs = p => p.split('/').filter(Boolean);
   const doc = (base, path) => {
@@ -40,7 +41,7 @@ function createFakeFirestore() {
   const write = fn => { if (fail.next) { const e = fail.next; fail.next = null; return Promise.reject(e); } fn(); notify(); return Promise.resolve(); };
 
   return {
-    store, fail, db,
+    store, fail, db, snapOpts,
     fs: {
       doc, collection, where, orderBy, limit, query,
       getDoc: async ref => snapDoc(ref),
@@ -50,7 +51,9 @@ function createFakeFirestore() {
       arrayUnion: (...v) => ({ __arrayUnion: v }),
       writeBatch: () => { const ops = []; return { set: (ref, d) => ops.push([ref, d]), commit: () => write(() => ops.forEach(([r, d]) => store.set(r.path, { ...d }))) }; },
       deleteDoc: ref => write(() => store.delete(ref.path)),
-      onSnapshot: (target, next) => {
+      onSnapshot: (target, a, b) => {
+        const next = typeof a === 'function' ? a : b; // (target, [options,] next)
+        if (typeof a !== 'function') snapOpts.push(a);
         const emit = () => next(target.kind === 'doc' ? snapDoc(target) : runQuery(target.kind === 'coll' ? { path: target.path, cons: [] } : target));
         listeners.add(emit); emit();
         return () => listeners.delete(emit);

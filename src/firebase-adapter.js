@@ -43,7 +43,9 @@
   function makeDb(fs, fdb, prefix, opts) {
     const wait = (opts && opts.writeWaitMs) != null ? opts.writeWaitMs : 1500;
     const P = path => (prefix ? prefix + '/' : '') + String(path).replace(/^\/+/, '');
-    const sub = (target, wrap, next, err) => fs.onSnapshot(target, s => next(wrap(s)), e => err && err(mapErr(e)));
+    const sub = (target, wrap, next, err, o) => o
+      ? fs.onSnapshot(target, o, s => next(wrap(s)), e => err && err(mapErr(e)))
+      : fs.onSnapshot(target, s => next(wrap(s)), e => err && err(mapErr(e)));
 
     function docApi(path) {
       const ref = fs.doc(fdb, P(path));
@@ -53,7 +55,9 @@
         set: (data, o) => soft(o ? fs.setDoc(ref, data, o) : fs.setDoc(ref, data), wait),
         update: data => soft(fs.updateDoc(ref, data), wait),
         delete: () => soft(fs.deleteDoc(ref), wait),
-        onSnapshot: (next, err) => sub(ref, wrapDoc, next, err),
+        // includeMetadataChanges: muuten välimuistista luettu dokumentti ei saa erillistä "palvelin vahvisti" -ilmoitusta,
+        // jos data on sama, ja sovellus luulisi yhteyden puuttuvan.
+        onSnapshot: (next, err) => sub(ref, wrapDoc, next, err, { includeMetadataChanges: true }),
       };
     }
     function queryApi(path, cons) {

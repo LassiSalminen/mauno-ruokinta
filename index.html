@@ -404,7 +404,7 @@ function render(){
       if(need>0 && new Date().getHours()>=17) alerts += `<div class="alert warn">🧊 Muista ottaa ${need} ${pl(need)} sulamaan huomiseksi.<button data-act="thawNeed">Otettu</button></div>`;
       if(days<c.alertDays) alerts += `<div class="alert ${days<3?'crit':'warn'}">❄️ Pakastimen lihapullat riittävät noin ${days} päivää – tee tai osta lisää.</div>`; } }
   for(const it of S.items) if(it.low>0 && it.qty<=it.low) alerts += `<div class="alert warn">${esc(it.icon||'📦')} ${esc(it.name)} vähissä – jäljellä ${nf(it.qty,2)} ${esc(it.unit)}.<button data-act="inv">Varasto</button></div>`;
-  if(S.offline) alerts += `<div class="alert warn">Tietoihin ei saada juuri nyt yhteyttä – näkymä voi olla vanhentunut.</div>`;
+  if(S.offline) alerts += `<div class="alert warn">${S.dbErr==='perm' ? '🔒 Ei oikeutta jaettuihin tietoihin. Tarkista, että Firestoren säännöt (Rules) on julkaistu ja että tilisi on lisätty jäseneksi.' : S.dbErr==='quota' ? 'Firebasen päivittäinen ilmainen kiintiö on täynnä – tiedot päivittyvät taas huomenna.' : 'Tietoihin ei saada juuri nyt yhteyttä – näkymä voi olla vanhentunut.'}</div>`;
   $('alerts').innerHTML = alerts;
   // lista
   const t0=dayStart(Date.now());
@@ -724,7 +724,8 @@ render(); setInterval(()=>{ if($('wiz').hidden) render(); }, 60000);
   if(!db || canWrite===false){ S.local=true; loadLocal(); S.cfgLoaded=true; render(); return; }
   S.db=db; try{ S.uid=user?await user.id():null; }catch(e){}
   const timer=setTimeout(()=>{ if(!S.cfgLoaded){ S.offline=true; render(); } },10000);
-  const onErr=()=>{}, rr=()=>{ if($('wiz').hidden) render(); }; S.unsubs=[];
+  const onErr=e=>{ const c=String(e?.code||e?.message||e||''); console.warn('Firestore:', e);
+    S.offline=true; S.dbErr=/permission/.test(c)?'perm':/quota|exhausted/.test(c)?'quota':'net'; render(); }, rr=()=>{ if($('wiz').hidden) render(); }; S.unsubs=[];
   S.unsubs.push(db.doc('config/settings').onSnapshot(s=>{ S.cfg=s.exists?s.data():null; if(!s.metadata.fromCache){ S.cfgLoaded=true; S.offline=false; clearTimeout(timer);} rr(); }, onErr));
   const since0=()=>dayStart(Date.now()-20*DAY);
   let uF=null, sF=null; const subFeeds=()=>{ const s=Math.min(since0(), S.base?S.base.t:Infinity, S.rawBase?S.rawBase.t:Infinity); if(s===sF) return; sF=s; if(uF) uF();

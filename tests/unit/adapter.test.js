@@ -93,3 +93,11 @@ test('user: id, can ja profiles', async () => {
   const denied = makeUser(f.fs, f.db, HH, { uid: 'x' }, false);
   assert.equal(await denied.can('data.write'), false);
 });
+
+test('dokumentin onSnapshot pyytää metadata-muutokset (välimuisti → palvelin -vahvistus)', () => {
+  const f = createFakeFirestore();
+  const db = makeDb(f.fs, f.db, 'households/mauno', { writeWaitMs: 0 });
+  const un = db.doc('config/settings').onSnapshot(() => {});
+  assert.deepEqual(f.snapOpts, [{ includeMetadataChanges: true }]);
+  un();
+});
