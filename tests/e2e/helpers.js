@@ -66,6 +66,7 @@ async function onboard(page) {
   await page.fill(`#modalForm input[name="fr:${SMAAK}"]`, '12');
   await page.click('#modalForm button.primary');
   await page.click('#btnInv');
+  await page.click('#invAddBox summary');
   for (const [name, unit, qty] of [['Namit', 'pss', '3'], ['Märkäruoka', 'prk', '2']]) {
     await page.fill('#invForm input[name="name"]', name);
     await page.selectOption('#invForm select[name="unit"]', unit);

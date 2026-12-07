@@ -217,7 +217,7 @@ details.adv summary{font-weight:800;cursor:pointer;color:var(--muted)}
 .lastseen{display:flex;flex-direction:column;gap:4px;margin:10px 0;font-weight:700;font-size:.92rem;color:var(--muted)}
 .lastseen b{color:var(--text)}
 .list .w.note{font-weight:600}
-.inv-row{display:grid;grid-template-columns:auto 1fr auto auto auto auto;align-items:center;gap:6px;background:#fff;border:2px solid var(--line);border-radius:16px;padding:10px 12px;margin-bottom:8px}
+.inv-row{display:grid;grid-template-columns:auto 1fr auto auto auto;align-items:center;gap:6px;background:#fff;border:2px solid var(--line);border-radius:16px;padding:10px 12px;margin-bottom:8px}
 .inv-row.low{border-color:var(--warn);background:var(--warn-l)}
 .inv-row .ic{font-size:1.5rem}
 .inv-row .nm{font-weight:800}
@@ -230,6 +230,12 @@ details.adv summary{font-weight:800;cursor:pointer;color:var(--muted)}
 .trip-row{display:grid;grid-template-columns:auto 1fr 90px auto;gap:8px;align-items:center;margin-bottom:6px}
 .trip-row input{text-align:center}
 .inv-add{background:#fff;border:2px dashed var(--line);border-radius:16px;padding:14px;margin-top:14px}
+.inv-add summary{font-weight:800;cursor:pointer;list-style:none;text-align:center;color:var(--pri-d)}
+.inv-add summary::-webkit-details-marker{display:none}
+.inv-add[open] summary{margin-bottom:12px}
+.inv-row .nm{cursor:pointer}
+.invsum{font-weight:700;margin-bottom:4px}
+.invsum.ok{color:var(--pri-d)}
 .pick{display:flex;gap:6px;flex-wrap:wrap}
 .pick .chip{padding:8px 12px;font-size:.95rem}
 .itemrow{display:flex;gap:8px;align-items:center;margin-top:8px}
@@ -259,12 +265,17 @@ details.adv summary{font-weight:800;cursor:pointer;color:var(--muted)}
       <div class="today-top"><div id="ring"></div><div class="today-txt" id="todayTxt"></div></div>
       <div class="meals" id="meals"></div>
       <div id="dayBar"></div>
-      <div class="minor"><button id="btnInv">📦 Varasto</button><button id="btnOther" class="ghost">＋ Muu määrä</button></div>
+      <div class="minor one"><button id="btnOther" class="ghost">＋ Kirjaa muu määrä</button></div>
     </section>
     <section class="card" id="rawCard" hidden>
       <h2><svg class="paw"><use href="#paw"/></svg>Lihapullat</h2>
       <div id="raw"></div>
       <div class="row"><button id="btnThaw" class="primary">🧊 Ota sulamaan</button><button id="btnFreezer">＋ Pakastimeen</button><button id="btnRawFix" class="ghost">Korjaa</button></div>
+    </section>
+    <section class="card" id="invCard">
+      <h2><svg class="paw"><use href="#paw"/></svg>Varasto ja ostokset</h2>
+      <div id="invSum"></div>
+      <div class="row"><button id="btnInv" class="primary">📦 Varasto</button><button id="btnTrip2">🛒 Ostoskäynti</button></div>
     </section>
     <section class="card" id="actCard">
       <h2><svg class="paw"><use href="#paw"/></svg>Ulkoilu ja kakat</h2>
@@ -302,18 +313,18 @@ details.adv summary{font-weight:800;cursor:pointer;color:var(--muted)}
 </div></div>
 <div id="inv" class="wiz" hidden><div class="wiz-in">
   <div style="display:flex;align-items:center;gap:10px"><h2 style="margin:6px 0;flex:1">📦 Varasto</h2><button class="ghost" id="invClose">✕ Sulje</button></div>
-  <p class="lead" style="margin-bottom:14px">Namit, luut, tarvikkeet ja muut. Säädä määriä +/− -napeilla, napauta lukua muokataksesi.</p>
+  <p class="lead" style="margin-bottom:14px">Säädä määriä <b>−</b> / <b>＋</b> -napeilla. Napauta tuotetta muokataksesi tai poistaaksesi.</p>
   <button class="primary" id="btnTrip" style="width:100%;margin-bottom:14px">🛒 Ostoskäynti – kirjaa ostokset</button>
   <div id="shopList"></div>
   <div id="invList"></div>
-  <div class="inv-add"><div style="font-weight:800;margin-bottom:8px">＋ Lisää tuote</div>
+  <details class="inv-add" id="invAddBox"><summary>＋ Lisää uusi tuote</summary>
     <div class="pick" id="invPresets" style="margin-bottom:10px"></div>
     <form id="invForm"><div class="two"><label class="f">Nimi<input name="name" maxlength="40" required placeholder="esim. Kanankaulat"></label>
-    <label class="f">Yksikkö<select name="unit"><option>kpl</option><option>pss</option><option>prk</option><option>rasia</option><option>pullo</option><option>g</option></select></label></div>
+    <label class="f">Yksikkö<select name="unit"><option value="kpl">kpl</option><option value="pss">pussia</option><option value="prk">purkkia</option><option value="rasia">rasiaa</option><option value="pullo">pulloa</option><option value="rll">rullaa</option><option value="g">grammaa</option></select></label></div>
     <label class="f">Ryhmä<select name="cat" id="invCat"></select></label>
     <div class="two"><label class="f">Määrä nyt<input name="qty" type="number" min="0" step="any" inputmode="decimal" required></label>
     <label class="f">Varoita kun alle<input name="low" type="number" min="0" step="any" inputmode="decimal" value="1"></label></div>
-    <button class="primary" style="width:100%">Lisää varastoon</button></form></div>
+    <button class="primary" style="width:100%">Lisää varastoon</button></form></details>
   <div class="note" style="margin-top:14px">Kuivaruoka ja lihapullat näkyvät etusivun omissa korteissaan. Märkäruokapurkit vähenevät automaattisesti, kun ateria kirjataan purkkeina.</div>
   <button class="ghost" id="invFoods" style="width:100%;margin-top:14px">📚 Ruoat ja ravintotiedot</button>
 </div></div>
@@ -491,7 +502,10 @@ function render(){
     if(lw && now-lw.t>6*HOUR && new Date().getHours()>=7 && new Date().getHours()<22) alerts += `<div class="alert warn">🚶 ${esc(dogName())} ei ole ollut ulkona ${Math.floor((now-lw.t)/HOUR)} tuntiin.<button data-act="walk">Ulkoiltiin</button></div>`; }
   // Ruoat, joilla on enimmäisosuus päivän energiasta (esim. kalkkunan jauheliha, lähes ei kalsiumia)
   for(const w of L.shareWarnings(S, Date.now())) alerts += `<div class="alert warn">⚠️ ${esc(shortName(w.food))}: ${Math.round(w.share*100)} % päivän energiasta – suositus enintään ${Math.round(w.max*100)} % (n. ${w.maxG} g / pv).<button data-openfoods>Ruoat</button></div>`;
-  for(const it of S.items) if(it.low>0 && it.qty<=it.low) alerts += `<div class="alert warn">${esc(it.icon||'📦')} ${esc(it.name)} vähissä – jäljellä ${nf(it.qty,2)} ${esc(it.unit)}.<button data-act="inv">Varasto</button></div>`;
+  { const lows=S.items.filter(it=>it.low>0 && it.qty<=it.low);
+    $('invSum').innerHTML = !S.items.length ? `<div class="invsum">Ei vielä tuotteita. Lisää namit, luut ym. varastoon.</div>`
+      : lows.length ? `<div class="invsum">🛒 ${lows.length} vähissä: ${lows.map(it=>esc(it.name)).join(', ')}</div>` : `<div class="invsum ok">✓ Kaikkea on riittävästi (${S.items.length} tuotetta)</div>`;
+    $('btnInv').textContent = lows.length ? `📦 Varasto · ${lows.length} vähissä` : '📦 Varasto'; }
   if(S.offline) alerts += `<div class="alert warn">${S.dbErr==='perm' ? '🔒 Ei oikeutta jaettuihin tietoihin. Tarkista, että Firestoren säännöt (Rules) on julkaistu ja että tilisi on lisätty jäseneksi.' : S.dbErr==='quota' ? 'Firebasen päivittäinen ilmainen kiintiö on täynnä – tiedot päivittyvät taas huomenna.' : 'Tietoihin ei saada juuri nyt yhteyttä – näkymä voi olla vanhentunut.'}</div>`;
   $('alerts').innerHTML = alerts;
   // lista
@@ -719,6 +733,9 @@ const INV_CATS = [['herkut','🍬 Herkut ja ruoat'],['luut','🦴 Luut ja purut'
 const ITEM_PRESETS = [['🍬','Namit','pss','herkut'],['🦴','Luut','kpl','luut'],['🦴','Puruluut','kpl','luut'],['🪥','Hammasluut','kpl','luut'],['🍗','Kanankaulat','pss','luut'],
   ['🥫','Märkäruoka','prk','herkut'],['💩','Kakkapussit','rll','tarvikkeet'],['🦠','Maitohappobakteeri','kpl','terveys'],['💊','Matolääke','kpl','terveys'],['🕷️','Punkkilääke','kpl','terveys'],
   ['🧴','Shampoo','pullo','terveys'],['🎾','Lelu','kpl','lelut']];
+const UNIT_TXT = {kpl:'kpl', pss:'pussia', prk:'purkkia', rasia:'rasiaa', pullo:'pulloa', rll:'rullaa', g:'g'};
+const unitTxt = u => UNIT_TXT[u] || u;
+const UNIT_OPTS = sel => Object.entries(UNIT_TXT).map(([k,l])=>`<option value="${k}" ${k===sel?'selected':''}>${k==='g'?'grammaa':l}</option>`).join('') + (sel && !UNIT_TXT[sel] ? `<option selected>${esc(sel)}</option>` : '');
 const presetFor = n => ITEM_PRESETS.find(p=>String(n).toLowerCase().startsWith(p[1].toLowerCase()));
 const iconFor = n => (presetFor(n)||['📦'])[0];
 const catOf = it => it.cat || presetFor(it.name)?.[3] || 'muut';
@@ -728,14 +745,14 @@ const lastPlace = () => { const p=S.purchases.find(x=>x.place); return p ? p.pla
 function shoppingList(){ const c=cfg(), out=[];
   if(hasKibC(c)){ const st=stockG(); if(st!=null){ const d=Math.floor(Math.max(0,st)/kibRate()); if(d<c.alertDays) out.push(`🥣 Nappulaa (${c.foodName||'kuivaruoka'}) – riittää n. ${d} pv`); } }
   if(hasRawC(c)){ const rs=rawState(); if(rs){ const d=Math.floor((rs.fz+rs.fr)/Math.max(1,rawPerDay())); if(d<c.alertDays) out.push(`🥩 Lihapullia – riittää n. ${d} pv`); } }
-  for(const it of S.items) if(it.low>0 && it.qty<=it.low) out.push(`${it.icon||'📦'} ${it.name} – jäljellä ${nf(it.qty,2)} ${it.unit}`);
+  for(const it of S.items) if(it.low>0 && it.qty<=it.low) out.push(`${it.icon||'📦'} ${it.name} – jäljellä ${nf(it.qty,2)} ${unitTxt(it.unit)}`);
   return out; }
 function renderInv(){ const sl=shoppingList();
   $('shopList').innerHTML = sl.length ? `<div class="shop"><b>🛒 Ostoslista</b><ul>${sl.map(x=>`<li>${esc(x)}</li>`).join('')}</ul><button class="ghost" id="shopShare" style="width:100%">📤 Jaa ostoslista</button></div>` : '';
   const row = it => `<div class="inv-row ${it.low>0&&it.qty<=it.low?'low':''}"><span class="ic">${esc(it.icon||'📦')}</span>
-    <div class="nm">${esc(it.name)}<small>${esc(it.unit)}${it.link==='wet'?' · vähenee aterioista':''}${it.lastBuy?` · ostettu ${fmtD(it.lastBuy.t)}${it.lastBuy.place?' '+esc(it.lastBuy.place):''}`:''}</small></div>
+    <div class="nm" data-inv="set" data-id="${esc(it.id)}">${esc(it.name)}<small>${esc(unitTxt(it.unit))}${it.low>0&&it.qty<=it.low?' · vähissä':''}${it.link==='wet'?' · vähenee aterioista':''}${it.lastBuy?` · ostettu ${fmtD(it.lastBuy.t)}${it.lastBuy.place?' '+esc(it.lastBuy.place):''}`:''}</small></div>
     <button class="pm ghost" data-inv="-" data-id="${esc(it.id)}">−</button><button class="q" data-inv="set" data-id="${esc(it.id)}">${nf(it.qty,2)}</button>
-    <button class="pm" data-inv="+" data-id="${esc(it.id)}">＋</button><button class="x" data-inv="del" data-id="${esc(it.id)}" aria-label="Poista">✕</button></div>`;
+    <button class="pm" data-inv="+" data-id="${esc(it.id)}">＋</button></div>`;
   $('invList').innerHTML = S.items.length ? INV_CATS.map(([k,l])=>{ const its=S.items.filter(it=>catOf(it)===k); return its.length ? `<div class="inv-cat">${l}</div>${its.map(row).join('')}` : ''; }).join('')
     : `<div class="empty">Varasto on tyhjä – lisää tuotteita alta tai kirjaa ostoskäynti.</div>`;
   $('invCat').innerHTML = INV_CATS.map(([k,l])=>`<option value="${k}">${l}</option>`).join('');
@@ -744,7 +761,7 @@ function openInv(){ renderInv(); $('inv').hidden=false; document.body.style.over
 $('btnInv').onclick=openInv;
 $('invClose').onclick=()=>{ $('inv').hidden=true; document.body.style.overflow=''; };
 const saveItem = (it,patch) => { const {id,...d}=it; return store.setItem(id,{...d,...patch}); };
-$('invPresets').onclick=e=>{ const b=e.target.closest('[data-preset]'); if(!b) return; const p=presetFor(b.dataset.preset); const f=$('invForm');
+$('invPresets').onclick=e=>{ const b=e.target.closest('[data-preset]'); if(!b) return; const p=presetFor(b.dataset.preset); const f=$('invForm'); $('invAddBox').open=true;
   f.name.value=p[1]; f.unit.value=[...f.unit.options].some(o=>o.value===p[2])?p[2]:(f.unit.insertAdjacentHTML('beforeend',`<option>${p[2]}</option>`),p[2]); f.cat.value=p[3]; f.qty.focus(); };
 $('shopList').onclick=async e=>{ if(!e.target.closest('#shopShare')) return; const txt=`🛒 ${dogName()} – ostoslista\n`+shoppingList().map(x=>'• '+x).join('\n');
   try{ if(navigator.share){ await navigator.share({text:txt}); return; } await navigator.clipboard.writeText(txt); toast('📋 Ostoslista kopioitu'); }catch(err){ if(err?.name!=='AbortError') toast('Jakaminen ei onnistunut.'); } };
@@ -754,21 +771,23 @@ $('invList').onclick=e=>{ const b=e.target.closest('[data-inv]'); if(!b) return;
   if(a==='set') openModal(`Muokkaa: ${it.name}`, `<div class="two"><label class="f">Määrä nyt (${esc(it.unit)})<input name="q" type="number" min="0" step="any" inputmode="decimal" value="${it.qty}" required></label>
     <label class="f">Varoita kun alle<input name="low" type="number" min="0" step="any" inputmode="decimal" value="${it.low||0}"></label></div>
     <div class="two"><label class="f">Nimi<input name="name" maxlength="40" required value="${esc(it.name)}"></label>
-    <label class="f">Yksikkö<input name="unit" maxlength="10" required value="${esc(it.unit)}"></label></div>
+    <label class="f">Yksikkö<select name="unit">${UNIT_OPTS(it.unit)}</select></label></div>
     <label class="f">Ryhmä<select name="cat">${INV_CATS.map(([k,l])=>`<option value="${k}" ${catOf(it)===k?'selected':''}>${l}</option>`).join('')}</select></label>
-    <label class="f" style="flex-direction:row;align-items:center;gap:10px"><input type="checkbox" name="wet" ${it.link==='wet'?'checked':''} style="width:auto"> Vähenee märkäruoka-aterioista (purkit)</label>`,
+    <label class="f" style="flex-direction:row;align-items:center;gap:10px"><input type="checkbox" name="wet" ${it.link==='wet'?'checked':''} style="width:auto"> Vähenee märkäruoka-aterioista (purkit)</label>
+    <button type="button" class="ghost" data-itemdel style="width:100%;color:var(--crit)">🗑 Poista tuote</button>`,
     f=>{ const name=String(f.name).trim().slice(0,40)||it.name, patch={qty:Math.max(0,parseFloat(f.q)||0), low:Math.max(0,parseFloat(f.low)||0), name, unit:String(f.unit).trim().slice(0,10)||it.unit, cat:f.cat, icon:name!==it.name?iconFor(name):it.icon};
       const {link,...rest}=it; return store.setItem(it.id, {...(({id,...d})=>d)(rest), ...patch, ...(f.wet?{link:'wet'}:{})}).then(()=>renderInv()); });
-  if(a==='del') openModal(`Poistetaanko ${it.name}?`, '<p class="note">Tuote poistuu varastolistalta.</p>', ()=>store.delItem(it.id).then(()=>renderInv()), 'Poista'); };
+  if(a==='set') $('modalForm').querySelector('[data-itemdel]').onclick=()=>openModal(`Poistetaanko ${it.name}?`, '<p class="note">Tuote poistuu varastolistalta.</p>', ()=>store.delItem(it.id).then(()=>{ renderInv(); toast(`🗑 ${it.name} poistettu`); }), 'Poista');
+};
 /** Ostoskäynti: kaikki kaupasta tuodut kerralla – nappula, lihapullat ja varaston tuotteet. */
 function openTrip(){ const c=cfg(), def=rawState()?.def||L.defRawId(c);
-  const rows=S.items.map(it=>`<div class="trip-row"><span>${esc(it.icon||'📦')}</span><span style="font-weight:800">${esc(it.name)}</span><input name="it:${esc(it.id)}" type="number" min="0" step="any" inputmode="decimal" placeholder="0"><span class="note">${esc(it.unit)}</span></div>`).join('');
-  openModal('🛒 Ostoskäynti', `<div class="two"><label class="f">Mistä<input name="place" maxlength="40" value="${esc(lastPlace())}" placeholder="esim. Peten koiratarvike"></label>
-    <label class="f">Hinta yhteensä (€)<input name="price" type="number" min="0" step="0.01" inputmode="decimal" placeholder="vapaaehtoinen"></label></div>
-    ${hasKibC(c)?`<div class="lbl sec">🥣 Nappulaa</div>${numField('Kiloa yhteensä','kib','', '0.1','placeholder="esim. 12 (yksi 12 kg säkki)"')}`:''}
+  const rows=S.items.map(it=>`<div class="trip-row"><span>${esc(it.icon||'📦')}</span><span style="font-weight:800">${esc(it.name)}</span><input name="it:${esc(it.id)}" type="number" min="0" step="any" inputmode="decimal" placeholder="0"><span class="note">${esc(unitTxt(it.unit))}</span></div>`).join('');
+  openModal('🛒 Ostoskäynti', `<div class="two"><label class="f">Mistä<input name="place" maxlength="40" value="${esc(lastPlace())}" placeholder="esim. Peten"></label>
+    <label class="f">Hinta (€)<input name="price" type="number" min="0" step="0.01" inputmode="decimal" placeholder="valinnainen"></label></div>
+    ${hasKibC(c)?`<div class="lbl sec">🥣 Nappulaa</div>${numField('Kiloa yhteensä','kib','', '0.1','placeholder="esim. 12"')}`:''}
     ${hasRawC(c)?`<div class="lbl sec">🥩 Lihapullia pakastimeen</div>${rawFoodSel(def)}${rawAmtField('Määrä','n','','',kplGById(def))}`:''}
     ${rows?`<div class="lbl sec">📦 Varaston tuotteet (ostettu määrä)</div>${rows}`:''}
-    <div class="lbl sec">＋ Uusi tuote</div><div class="trip-row"><span>🆕</span><input name="newName" maxlength="40" placeholder="nimi" style="text-align:left"><input name="newQty" type="number" min="0" step="any" inputmode="decimal" placeholder="0"><select name="newUnit" style="width:auto"><option>kpl</option><option>pss</option><option>prk</option><option>pullo</option><option>rll</option><option>g</option></select></div>`,
+    <div class="lbl sec">＋ Uusi tuote</div><div class="trip-row"><span>🆕</span><input name="newName" maxlength="40" placeholder="nimi" style="text-align:left"><input name="newQty" type="number" min="0" step="any" inputmode="decimal" placeholder="0"><select name="newUnit" style="width:auto">${UNIT_OPTS('kpl')}</select></div>`,
   async f=>{ const now=Date.now(), place=String(f.place||'').trim().slice(0,40), bought=[]; let any=false;
     const kib=parseFloat(String(f.kib||'').replace(',','.'));
     if(kib>0){ await addBag(kib*1000, null); bought.push({name:'Nappula',n:kib,unit:'kg'}); any=true; }
@@ -782,7 +801,7 @@ function openTrip(){ const c=cfg(), def=rawState()?.def||L.defRawId(c);
     const price=parseFloat(f.price); await store.addPurchase({t:now, place:place||null, price:price>0?price:null, items:bought, by:S.uid||null});
     renderInv(); toast(`🛒 ${bought.length} ${bought.length===1?'ostos':'ostosta'} kirjattu${place?' – '+place:''}`); }, 'Kirjaa ostokset');
   bindRawSel(); }
-$('btnTrip').onclick=openTrip;
+$('btnTrip').onclick=openTrip; $('btnTrip2').onclick=openTrip;
 /* ---------- ruoat (data/ruoat.json) ---------- */
 const FTYPE = {kuiva:['🥣','Kuivaruoka'], raaka:['🥩','Raakaruoka'], markä:['🥫','Märkäruoka']};
 const NUT_FIELDS = [['kcal_100g','Energia / 100 g','kcal',0],['kpl_paino_g','Pullan paino','g',1],['proteiini_pct','Proteiini','%',1],['rasva_pct','Rasva','%',1],
@@ -871,7 +890,7 @@ const TOUR = [
   ['.thawcall', '🧊 Sulatusmuistutus', () => 'Tästä näet, montako pullaa huomiseksi pitää ottaa sulamaan. Kun olet ottanut ne, paina <b>Otettu</b>.'],
   ['#actCard', '🚶 Ulkoilu ja kakat', () => 'Kirjaa lenkit ja kakat. Näet milloin viimeksi oltiin ulkona ja paljonko ulkoilua on loppupäivälle vielä tarpeen.'],
   ['#kibbleCard', '🥣 Nappulasäkki', () => 'Näyttää paljonko nappulaa on jäljellä ja milloin se loppuu. Uusi säkki lisätään <b>＋ Uusi säkki</b> -napista.'],
-  ['#btnInv', '📦 Varasto', () => 'Namit, luut, märkäruoat ym. Sovellus varoittaa, kun jokin on vähissä. Täältä löytyvät myös ruokien ravintotiedot.'],
+  ['#invCard', '📦 Varasto ja ostokset', () => 'Namit, luut, kakkapussit ym. Tästä näet heti, mitä on vähissä. Kaupasta palattua kirjaa kaikki kerralla <b>🛒 Ostoskäynti</b> -napista. Varastosta löytyvät myös ruokien ravintotiedot.'],
   ['#noteForm', '📝 Muistiinpanot', () => 'Maitohappobakteerit, matolääkkeet, kynsien leikkuu… Pikanapit muistavat, milloin viimeksi.'],
   ['#list', '📋 Tänään tehty', () => 'Kaikki päivän kirjaukset. ✕ poistaa väärän merkinnän.'],
   ['#btnSettings', '⚙️ Asetukset', () => `Koiran tiedot ja ateriat. Tämän ohjeen saat uudelleen <b>❓</b>-napista. Hyvää ruokahalua, ${esc(dogName())}! 🐾`],

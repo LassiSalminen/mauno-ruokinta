@@ -104,17 +104,20 @@ test('5. varaston +/− ja märkäruokapurkin automaattinen vähennys', async ({
   await expect(wet.locator('.q')).toHaveText('1');
   await expect(wet).toHaveClass(/low/);
   await page.click('#invClose');
-  await expect(page.locator('#alerts')).toContainText('Märkäruoka vähissä');
+  await expect(page.locator('#invSum')).toContainText('1 vähissä: Märkäruoka');
+  await expect(page.locator('#btnInv')).toHaveText('📦 Varasto · 1 vähissä');
 
   // Tuotteen poisto (vahvistuksella)
   await page.click('#btnInv');
-  await namit.locator('[data-inv="del"]').click();
+  await namit.locator('.nm').click();
+  await page.click('[data-itemdel]');
   await page.click('#modalForm button.primary');
   await expect(namit).toHaveCount(0);
   await page.click('#invClose');
 
-  // Uusi tuote lomakkeella
+  // Uusi tuote lomakkeella (lomake on taitettuna)
   await page.click('#btnInv');
+  await expect(page.locator('#invForm')).toBeVisible();
   await page.fill('#invForm input[name="name"]', 'Kanankaulat');
   await page.fill('#invForm input[name="qty"]', '6');
   await page.click('#invForm button.primary');
@@ -447,9 +450,9 @@ test('20. varasto: ryhmät, ostoslista, muokkaus ja ostoskäynti', async ({ page
   await page.click('#invForm button.primary');
   await expect(page.locator('.inv-cat', { hasText: 'Tarvikkeet' })).toHaveCount(1);
   // Ostoslistalla vähissä olevat (kakkapussit 1 ≤ 1)
-  await expect(page.locator('#shopList')).toContainText('Kakkapussit – jäljellä 1 rll');
+  await expect(page.locator('#shopList')).toContainText('Kakkapussit – jäljellä 1 rullaa');
   // Muokkaus: nimi ja hälytysraja
-  await page.locator('.inv-row', { hasText: 'Namit' }).locator('[data-inv="set"]').click();
+  await page.locator('.inv-row', { hasText: 'Namit' }).locator('.nm').click();
   await page.fill('#modalForm input[name="name"]', 'Namit kana');
   await page.fill('#modalForm input[name="low"]', '2');
   await page.click('#modalForm button.primary');
