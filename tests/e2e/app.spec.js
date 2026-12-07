@@ -435,3 +435,42 @@ test('19. ruokatietokanta: muokkaus, uusi ruoka, piilotus ja palautus', async ({
   await expect(brit).toContainText('364 kcal');
   await expect(brit).not.toContainText('Muokattu');
 });
+
+test('20. varasto: ryhmät, ostoslista, muokkaus ja ostoskäynti', async ({ page }) => {
+  await onboard(page);
+  await page.click('#btnInv');
+  await expect(page.locator('.inv-cat').first()).toContainText('Herkut');
+  // Pikavalinta täyttää lomakkeen
+  await page.click('#invPresets [data-preset="Kakkapussit"]');
+  await expect(page.locator('#invForm select[name="cat"]')).toHaveValue('tarvikkeet');
+  await page.fill('#invForm input[name="qty"]', '1');
+  await page.click('#invForm button.primary');
+  await expect(page.locator('.inv-cat', { hasText: 'Tarvikkeet' })).toHaveCount(1);
+  // Ostoslistalla vähissä olevat (kakkapussit 1 ≤ 1)
+  await expect(page.locator('#shopList')).toContainText('Kakkapussit – jäljellä 1 rll');
+  // Muokkaus: nimi ja hälytysraja
+  await page.locator('.inv-row', { hasText: 'Namit' }).locator('[data-inv="set"]').click();
+  await page.fill('#modalForm input[name="name"]', 'Namit kana');
+  await page.fill('#modalForm input[name="low"]', '2');
+  await page.click('#modalForm button.primary');
+  await expect(page.locator('.inv-row', { hasText: 'Namit kana' }).locator('.q')).toHaveText('3');
+  // Ostoskäynti: nappula 12 kg, 1 kg pullia, 2 rll kakkapusseja, uusi tuote
+  await page.click('#btnTrip');
+  await page.fill('#modalForm input[name="place"]', 'Peten koiratarvike');
+  await page.fill('#modalForm input[name="price"]', '89.90');
+  await page.fill('#modalForm input[name="kib"]', '12');
+  await page.fill('#modalForm input[name="n"]', '1');
+  const kp = await page.evaluate(() => S.items.find(i => i.name === 'Kakkapussit').id);
+  await page.fill(`#modalForm input[name="it:${kp}"]`, '2');
+  await page.fill('#modalForm input[name="newName"]', 'Hammasluut');
+  await page.fill('#modalForm input[name="newQty"]', '10');
+  await page.click('#modalForm button.primary');
+  await expect(toast(page)).toContainText('4 ostosta kirjattu – Peten koiratarvike');
+  await expect(page.locator('.inv-row', { hasText: 'Kakkapussit' }).locator('.q')).toHaveText('3');
+  await expect(page.locator('.inv-row', { hasText: 'Kakkapussit' })).toContainText('Peten koiratarvike');
+  await expect(page.locator('.inv-row', { hasText: 'Hammasluut' }).locator('.q')).toHaveText('10');
+  await expect(page.locator('#shopList')).not.toContainText('Kakkapussit');
+  expect(await page.evaluate(() => [Math.round(stockG()), rawState().fz])).toEqual([17000, 127]);
+  const pur = await page.evaluate(() => S.purchases.find(p => p.items));
+  expect([pur.place, pur.price, pur.items.length]).toEqual(['Peten koiratarvike', 89.9, 4]);
+});

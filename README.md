@@ -22,7 +22,8 @@ Mauno-cockerspanielin ruokinnan seurantasovellus. Toimii puhelimessa asennettava
 - **Kuivaruoka:** säkin ennuste kulutuksen perusteella ja varoitus ennen loppumista.
 - **Lihapullat ruoittain:** jokaiselle pullalajille omat pakastin- ja jääkaappimäärät. Sulamaan ottaminen, pakastimeen lisääminen ja korjaus valitsevat pullalajin, ja määrät voi syöttää kiloina tai kappaleina. Muistutus ottaa huomisen pullat sulamaan.
 - **Ulkoilu ja kakat:** 💩 yhdellä napautuksella, 🚶 lenkki (kesto, matka, kakkasiko). Kortti näyttää, milloin Mauno viimeksi kakkasi ja oli ulkona, sekä tämän päivän ulkoilun tavoitteeseen verrattuna (oletus 90 min) ja arvion loppupäivän lenkeistä. Jos Mauno ei ole ollut ulkona yli 6 tuntiin, sovellus näyttää varoituksen.
-- **Varasto:** namit, luut, märkäruoka ym. Märkäruokapurkit vähenevät automaattisesti.
+- **Varasto:** tuotteet ryhmittäin (herkut, luut, terveys, tarvikkeet, lelut), pikavalinnat, muokkaus (nimi, yksikkö, ryhmä, hälytysraja) ja +/−. Märkäruokapurkit vähenevät automaattisesti.
+- **🛒 Ostoskäynti:** kaupasta tuodut kerralla – nappula (kg), lihapullat (kg/kpl, pullalaji), varaston tuotteet ja uudet tuotteet, ostopaikka ja hinta. **Ostoslista** näyttää vähissä olevat (myös nappulan ja pullat) ja sen voi jakaa.
 - **Muistiinpanot** ja "viimeksi"-rivi (maitohappobakteeri, matolääke, kynnet…).
 - **Jaettu data** Firebasen kautta, kirjautuminen Google-tilillä.
 - **Push-muistutukset:** sulatus, kirjaamaton ateria ja vähissä olevat varastot.
