@@ -4,7 +4,7 @@ Kaikki koodi on valmiina. Nämä askeleet vaativat kirjautumisen Googleen tai Fi
 
 Ennen näitä askeleita sovellus toimii jo osoitteessa https://lassisalminen.github.io/mauno-ruokinta/ paikallisessa tilassa (tiedot vain omassa selaimessa).
 
-> **Tilanne 6.12.2026:** vaiheet 1–6 on tehty (projekti `mauno-ruokinta-5611e`, config ja VAPID-avain repossa, Annika jäsenenä). Jäljellä: **7** (service account GitHubiin) ja **8** (muistutukset päälle puhelimissa).
+> **Tilanne 6.12.2026:** vaiheet 1–6 on tehty (projekti `mauno-ruokinta-5611e`, config ja VAPID-avain repossa, Annika jäsenenä). Vaiheet 7–8 tehty 6.12. Jäljellä: **9** (luotettava ajastus muistutuksille).
 
 ---
 
@@ -85,6 +85,28 @@ gh secret set FIREBASE_SERVICE_ACCOUNT --repo LassiSalminen/mauno-ruokinta < "$H
    - iPhonessa ilmoitukset toimivat vain kotinäytölle lisätyssä sovelluksessa (iOS 16.4+).
 
 ---
+
+## 9. Luotettava ajastus muistutuksille (≈ 10 min)
+
+GitHubin oma ajastus (`*/30 * * * *`) toteutuu ilmaisessa repossa käytännössä vain **8–9 tunnin välein**, joten sulatus- ja ateriamuistutukset myöhästyvät tai jäävät tulematta. Korjaus: ilmainen ulkoinen ajastin käynnistää muistutusajon 15 minuutin välein.
+
+1. **GitHub-avain (vain tämän repon Actions):** https://github.com/settings/personal-access-tokens/new
+   - Token name `mauno-cron`, Expiration esim. 1 vuosi
+   - Repository access → **Only select repositories** → `mauno-ruokinta`
+   - Permissions → Repository permissions → **Actions: Read and write** (muut ei)
+   - **Generate token** ja kopioi se (näkyy vain kerran). Älä liitä sitä chattiin.
+2. **cron-job.org** (ilmainen): luo tili osoitteessa https://console.cron-job.org/signup → **Create cronjob**
+   - Title `Mauno muistutukset`
+   - URL `https://api.github.com/repos/LassiSalminen/mauno-ruokinta/actions/workflows/reminders.yml/dispatches`
+   - Execution schedule: **Every 15 minutes**
+   - **Advanced**-välilehti:
+     - Request method **POST**
+     - Headers: `Authorization` = `Bearer <token>`, `Accept` = `application/vnd.github+json`, `Content-Type` = `application/json`
+     - Request body: `{"ref":"main"}`
+   - **Create**. Testaa *Test run* → vastauksen pitää olla **204**.
+3. Repo → **Actions → Muistutukset**: uusia ajoja pitäisi tulla 15 min välein (event `workflow_dispatch`).
+
+Muistutukset eivät tule tuplana: jokainen lähetetty muistutus kirjataan (`sentReminders`), joten useampi ajo samaan aikaan ei haittaa.
 
 ### Hyvä tietää
 - GitHub pysäyttää ajastetut workflowt, jos julkisessa repossa ei ole tapahtunut mitään 60 päivään. GitHub lähettää siitä sähköpostin. Muistutukset saa takaisin päälle: **Actions → Muistutukset → Enable workflow**.
