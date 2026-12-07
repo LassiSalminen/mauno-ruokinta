@@ -382,3 +382,56 @@ test('18. ohjattu kierros: näkyy kerran käyttöönoton jälkeen ja ❓-napista
   await page.click('#tourSkip');
   await expect(page.locator('#tour')).toBeHidden();
 });
+
+test('19. ruokatietokanta: muokkaus, uusi ruoka, piilotus ja palautus', async ({ page }) => {
+  await onboard(page);
+  await page.click('#btnInv');
+  await page.click('#invFoods');
+  // Brit Caren energia muutetaan → aamuruoan kcal muuttuu
+  const brit = page.locator('.food-card', { hasText: 'Brit Care' });
+  await brit.locator('[data-editfood]').click();
+  await expect(page.locator('#modalTitle')).toContainText('Muokkaa');
+  await page.fill('#modalForm input[name="kcal_100g"]', '400');
+  await page.click('#modalForm button.primary');
+  await expect(toast(page)).toContainText('tallennettu');
+  await expect(brit).toContainText('Muokattu');
+  await expect(brit).toContainText('400 kcal');
+  // MUSH: arvio-merkki poistuu muokatusta kentästä
+  const mush = page.locator('.food-card', { hasText: 'MUSH' });
+  await mush.locator('[data-editfood]').click();
+  await page.fill('#modalForm input[name="rasva_pct"]', '12');
+  await page.click('#modalForm button.primary');
+  await expect(mush.locator('.est')).toHaveCount(2);
+  // Uusi oma ruoka
+  await page.click('#foodNew');
+  await page.fill('#modalForm input[name="nimi"]', 'Testipulla nauta');
+  await page.fill('#modalForm input[name="kcal_100g"]', '200');
+  await page.fill('#modalForm input[name="kpl_paino_g"]', '20');
+  await page.click('#modalForm button.primary');
+  await expect(page.locator('.food-card', { hasText: 'Testipulla nauta' })).toContainText('Oma ruoka');
+  // Jauheliha piiloon ja takaisin
+  const jauhe = page.locator('.food-card', { hasText: 'kalkkunan jauheliha' });
+  page.once('dialog', d => d.accept());
+  await jauhe.locator('[data-editfood]').click();
+  await page.click('[data-foodact="del"]');
+  await expect(jauhe).toHaveCount(0);
+  await page.click('#foodList details.adv summary');
+  await page.click('[data-unhide]');
+  await expect(jauhe).toHaveCount(1);
+  await page.click('#foodsClose');
+  await page.click('#invClose');
+  // Uusi ruoka valittavissa pakastimeen, Brit 400 kcal → 2 dl = 80 g = 320 kcal
+  await page.click('#btnFreezer');
+  await expect(page.locator('#modalForm select[name="food"] option', { hasText: 'Testipulla nauta' })).toHaveCount(1);
+  await page.click('#mCancel');
+  await meal(page, 0).click();
+  await expect(toast(page)).toContainText('320 kcal');
+  // Säilyy uudelleenlatauksessa; Brit palautetaan alkuperäiseksi
+  await page.reload();
+  await page.click('#btnInv'); await page.click('#invFoods');
+  await expect(brit).toContainText('400 kcal');
+  await brit.locator('[data-editfood]').click();
+  await page.click('[data-foodact="reset"]');
+  await expect(brit).toContainText('364 kcal');
+  await expect(brit).not.toContainText('Muokattu');
+});

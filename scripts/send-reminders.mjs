@@ -36,6 +36,8 @@ const since = (col, t) => db.collection(`${P}/${col}`).where('t', '>=', t).order
   .then(q => q.docs.map(d => ({ id: d.id, ...d.data() })));
 
 const hh = (await db.doc(P).get()).data() || {};
+// Omat ruokamuutokset (sovelluksen Ruoat-näkymä) samaan ruokalistaan kuin sovelluksessa
+L.useFoods(L.mergeFoods(require('../data/ruoat.json').ruoat, (await db.collection(`${P}/foods`).get()).docs.map(d => ({ ...d.data(), id: d.id }))));
 const tokenDocs0 = (await db.collection(`${P}/pushTokens`).get()).docs;
 // Julkinen loki: vain lukumäärät, ei sähköposteja
 console.log(`Jäseniä ${(hh.members || []).length}, muistutukset päällä ${tokenDocs0.length} käyttäjällä (${tokenDocs0.reduce((a, d) => a + ((d.data().tokens || []).length), 0)} laitetta)`);

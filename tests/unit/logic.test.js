@@ -198,3 +198,22 @@ test('ulkoilu ja kakat: viimeksi, tänään ja loppupäivän arvio', () => {
   const late = L.activity(st, at('2026-11-16', '20:30'));
   assert.deepEqual([late.walksLeft, late.perWalk], [1, 70]);
 });
+
+test('mergeFoods: muokkaus, oma ruoka ja piilotus; ruoat.json ennallaan', () => {
+  const before = JSON.stringify(DB.ruoat);
+  const m = L.mergeFoods(DB.ruoat, [
+    { id: BRIT, kcal_100g: 370 },
+    { id: MUSH, kpl_paino_g: 28 },
+    { id: JAUHE, hidden: true },
+    { id: 'oma-1', custom: true, nimi: 'Oma pulla', tyyppi: 'raaka', yksikko: 'kpl', kcal_100g: 200, kpl_paino_g: 20, taysravinto: true }]);
+  assert.equal(JSON.stringify(DB.ruoat), before);
+  assert.equal(m.length, DB.ruoat.length); // −1 piilotettu, +1 oma
+  const brit = m.find(f => f.id === BRIT), mush = m.find(f => f.id === MUSH);
+  assert.equal(brit.kcal_100g, 370); assert.equal(brit.muokattu, true);
+  assert.equal(mush.kpl_paino_g, 28); assert.ok(!mush.arvioita.includes('kpl_paino_g')); assert.ok(mush.arvioita.includes('rasva_pct'));
+  assert.ok(!m.find(f => f.id === JAUHE));
+  assert.equal(m.find(f => f.id === 'oma-1').oma, true);
+  L.useFoods(m);
+  assert.equal(L.kplGOf({}, L.foodById(MUSH)), 28);
+  L.useFoods(DB.ruoat);
+});

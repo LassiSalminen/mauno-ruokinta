@@ -128,7 +128,7 @@ textarea{background:#fff;border:2px solid var(--line);border-radius:12px;padding
 .toast button{background:rgba(255,255,255,.15);color:#fff;padding:8px 14px}
 .toast button:hover{background:rgba(255,255,255,.28)}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.4);display:grid;place-items:center;z-index:50;padding:16px}
-.modal-box{width:min(420px,100%);background:var(--card);border-radius:24px;padding:22px;box-shadow:0 20px 50px rgba(0,0,0,.25)}
+.modal-box{width:min(420px,100%);background:var(--card);border-radius:24px;padding:22px;box-shadow:0 20px 50px rgba(0,0,0,.25);max-height:calc(100dvh - 32px);overflow-y:auto}
 .modal-box h3{margin:0 0 14px;font-size:1.25rem;font-weight:900}
 label.f{display:block;margin-bottom:12px;font-weight:700;font-size:.92rem;color:var(--muted)}
 label.f input,label.f select{margin-top:5px;color:var(--text);font-weight:600}
@@ -310,7 +310,8 @@ details.adv summary{font-weight:800;cursor:pointer;color:var(--muted)}
 </div></div>
 <div id="foods" class="wiz" hidden><div class="wiz-in">
   <div style="display:flex;align-items:center;gap:10px"><h2 style="margin:6px 0;flex:1">📚 Ruoat</h2><button class="ghost" id="foodsClose">✕ Sulje</button></div>
-  <p class="lead" style="margin-bottom:14px">Maunon ruokien ravintotiedot (data/ruoat.json). Merkintä <span class="est">arvio</span> tarkoittaa, että arvo on laskettu tai tyypillinen, ei valmistajan ilmoittama.</p>
+  <p class="lead" style="margin-bottom:10px">Maunon ruokien ravintotiedot. Voit muokata tietoja ja lisätä uusia ruokia – muutokset näkyvät kaikille. Merkintä <span class="est">arvio</span> tarkoittaa, että arvo on laskettu tai tyypillinen, ei valmistajan ilmoittama.</p>
+  <button class="primary" id="foodNew" style="width:100%;margin-bottom:14px">＋ Uusi ruoka</button>
   <div id="foodList"></div>
 </div></div>
 <input type="file" id="fileIn" accept="image/*" hidden>
@@ -327,7 +328,7 @@ details.adv summary{font-weight:800;cursor:pointer;color:var(--muted)}
 <script>
 const L = window.MaunoLogic;
 const {DAY,HOUR,DEF_TIMES,SLOT_NAMES,DEF,PLAN0,planOf,slotGOf,slotsOf,hasRawC,hasKibC,isTreat,isKib,dayStart} = L;
-const S = {db:null,user:null,uid:null,local:false,cfg:null,cfgLoaded:false,base:null,rawBase:null,feeds:[],rawlog:[],purchases:[],notes:[],items:[],foodDb:null,names:{},asked:new Set(),wizShown:false};
+const S = {db:null,user:null,uid:null,local:false,cfg:null,cfgLoaded:false,base:null,rawBase:null,feeds:[],rawlog:[],purchases:[],notes:[],items:[],foodEdits:[],foodDb:null,names:{},asked:new Set(),wizShown:false};
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const nf = (n,d=1) => Number(n).toLocaleString('fi-FI',{maximumFractionDigits:d});
@@ -511,8 +512,8 @@ async function w(fn){
     if(e?.code==='invalid_argument'){ goLocal(); toast('Ei tallennusoikeutta jaettuun tietoon – tallennetaan tähän selaimeen. Yritä uudelleen.'); return false; }
     toast(e?.code==='quota_exceeded' ? 'Tallennustila täynnä.' : 'Tallennus epäonnistui – yritä uudelleen.'); return false; } }
 const LKEY='koira-ruokinta-v1';
-function saveLocal(){ try{ localStorage.setItem(LKEY,JSON.stringify({cfg:S.cfg,base:S.base,rawBase:S.rawBase,feeds:S.feeds,rawlog:S.rawlog,purchases:S.purchases,notes:S.notes,items:S.items})); }catch(e){ toast('Selaimen tallennus ei ole käytettävissä.'); } }
-function loadLocal(){ try{ const d=JSON.parse(localStorage.getItem(LKEY)||'{}'); Object.assign(S,{cfg:d.cfg||null,base:d.base||null,rawBase:d.rawBase||null,feeds:d.feeds||[],rawlog:d.rawlog||[],purchases:d.purchases||[],notes:d.notes||[],items:d.items||[]}); }catch(e){} }
+function saveLocal(){ try{ localStorage.setItem(LKEY,JSON.stringify({cfg:S.cfg,base:S.base,rawBase:S.rawBase,feeds:S.feeds,rawlog:S.rawlog,purchases:S.purchases,notes:S.notes,items:S.items,foods:S.foodEdits})); }catch(e){ toast('Selaimen tallennus ei ole käytettävissä.'); } }
+function loadLocal(){ try{ const d=JSON.parse(localStorage.getItem(LKEY)||'{}'); Object.assign(S,{cfg:d.cfg||null,base:d.base||null,rawBase:d.rawBase||null,feeds:d.feeds||[],rawlog:d.rawlog||[],purchases:d.purchases||[],notes:d.notes||[],items:d.items||[],foodEdits:d.foods||[]}); applyFoods(); }catch(e){} }
 function goLocal(){ S.db=null; S.local=true; S.unsubs?.forEach(u=>u&&u()); loadLocal(); S.cfgLoaded=true; render(); }
 function loc(fn){ const r=fn(); for(const k of ['feeds','rawlog','purchases','notes']) S[k].sort((a,b)=>b.t-a.t); saveLocal(); render(); return Promise.resolve(r ?? true); }
 const addTo = (col,key,obj) => S.db ? w(async()=>(await S.db.collection(col).add(obj)).id) : loc(()=>{ const id=rid(); S[key].push({id,...obj}); return id; });
@@ -527,6 +528,8 @@ const store = {
   addNote: n => addTo('notes','notes',n), delNote: id => delFrom('notes','notes',id),
   setItem: (id,d) => S.db ? w(()=>S.db.collection('items').doc(id).set(d)) : loc(()=>{ S.items=S.items.filter(x=>x.id!==id).concat([{id,...d}]).sort((a,b)=>(a.order||0)-(b.order||0)); }),
   delItem: id => delFrom('items','items',id),
+  setFood: (id,d) => S.db ? w(()=>S.db.collection('foods').doc(id).set(d)) : loc(()=>{ S.foodEdits=S.foodEdits.filter(x=>x.id!==id).concat([{...d,id}]); applyFoods(); }),
+  delFood: id => S.db ? w(()=>S.db.collection('foods').doc(id).delete()) : loc(()=>{ S.foodEdits=S.foodEdits.filter(x=>x.id!==id); applyFoods(); }),
 };
 
 /* ---------- toiminnot ---------- */
@@ -738,18 +741,60 @@ function foodCard(f){ const c=cfg(), fed=S.foodDb?.fediaf_min_per_1000kcal, kg=L
   const max = f.max_osuus_energiasta ? `<div><span>Enintään</span><b>${Math.round(f.max_osuus_energiasta*100)} % energiasta</b></div>` : '';
   const chk = L.nutrientCheck(f, fed).map(r=>`<div><span>${r.label}</span><b>${r.ok?'✓':'⚠️'} ${r.key==='ca_p'?nf(r.val,2):nf(r.val,r.val<10?2:1)+' g'}</b></div>`).join('');
   const add = Object.entries(f.lisatyt_per_kg||{}).map(([k,v])=>`${k.replace(/_/g,' ')} ${String(v).replace('.',',')}`).join(' · ');
-  return `<div class="food-card"><h3>${FTYPE[f.tyyppi]?.[0]||'🍽️'} ${esc(f.nimi)}</h3>
-    <div class="meta"><span class="tag ${f.taysravinto?'':'warn'}">${f.taysravinto?'Täysravinto':'Täydennysrehu'}</span>${esc(f.pakkaus||'')}</div>
+  return `<div class="food-card"><h3 style="display:flex;gap:8px;align-items:flex-start"><span style="flex:1">${FTYPE[f.tyyppi]?.[0]||'🍽️'} ${esc(f.nimi)}</span><button type="button" class="ghost" data-editfood="${esc(f.id)}" style="padding:4px 10px;font-size:.9rem">✏️ Muokkaa</button></h3>
+    <div class="meta"><span class="tag ${f.taysravinto?'':'warn'}">${f.taysravinto?'Täysravinto':'Täydennysrehu'}</span>${f.oma?'<span class="tag">Oma ruoka</span>':f.muokattu?'<span class="tag">Muokattu</span>':''}${esc(f.pakkaus||'')}</div>
     <div class="nut">${rows}${ca}${max}</div>
     ${chk?`<div class="lbl sec" style="font-size:.85rem">Per 1000 kcal vs. FEDIAF-minimi</div><div class="nut">${chk}</div>`:''}
     ${f.huomiot?`<p class="note">💬 ${esc(f.huomiot)}</p>`:''}
-    <details><summary>Koostumus</summary><p class="note">${esc(f.koostumus||'')}</p>${add?`<p class="note"><b>Lisätyt / kg:</b> ${esc(add)}</p>`:''}</details></div>`; }
-function renderFoods(){ const list=L.foods();
-  $('foodList').innerHTML = list.length ? list.map(foodCard).join('') : `<div class="empty">Ruokatietoja ei saatu ladattua (data/ruoat.json).</div>`; }
+    ${f.koostumus||add?`<details><summary>Koostumus</summary>`:'<details hidden><summary></summary>'}<p class="note">${esc(f.koostumus||'')}</p>${add?`<p class="note"><b>Lisätyt / kg:</b> ${esc(add)}</p>`:''}</details></div>`; }
+function renderFoods(){ const list=L.foods(), hid=S.foodEdits.filter(e=>e.hidden).map(e=>baseFood(e.id)).filter(Boolean);
+  $('foodList').innerHTML = (list.length ? list.map(foodCard).join('') : `<div class="empty">Ruokatietoja ei saatu ladattua (data/ruoat.json).</div>`)
+    + (hid.length ? `<details class="adv"><summary>Piilotetut ruoat (${hid.length})</summary>${hid.map(b=>`<div class="itemrow"><span class="nm">${esc(b.nimi)}</span><button type="button" class="ghost" data-unhide="${esc(b.id)}">Palauta</button></div>`).join('')}</details>` : ''); }
+document.addEventListener('click', e=>{ const b=e.target.closest('[data-unhide]'); if(b) store.delFood(b.dataset.unhide).then(ok=>{ if(ok){ toast('Ruoka palautettu'); renderFoods(); } }); });
 function openFoods(){ renderFoods(); $('foods').hidden=false; document.body.style.overflow='hidden'; }
 function closeFoods(){ $('foods').hidden=true; if($('wiz').hidden && $('inv').hidden) document.body.style.overflow=''; if(!$('wiz').hidden && D) drawStep(); }
 $('invFoods').onclick=openFoods; $('foodsClose').onclick=closeFoods;
-$('foodList').onclick=e=>{ const b=e.target.closest('[data-setkpl]'); if(!b) return; const f=L.foodById(b.dataset.setkpl); if(f) askKplG(f).then(()=>renderFoods()); };
+$('foodList').onclick=e=>{ const ed=e.target.closest('[data-editfood]'); if(ed) return openFoodEdit(ed.dataset.editfood);
+  const b=e.target.closest('[data-setkpl]'); if(!b) return; const f=L.foodById(b.dataset.setkpl); if(f) askKplG(f).then(()=>renderFoods()); };
+$('foodNew').onclick=()=>openFoodEdit(null);
+/* Ruoan muokkaus: pohjaruoasta tallennetaan vain muutetut kentät (foods/{id}); oma ruoka tallennetaan kokonaan (custom:true). */
+const EDIT_NUM = NUT_FIELDS.map(([k,l,u])=>[k,l,u]);
+const baseFood = id => (S.foodDb?.ruoat||[]).find(b=>b.id===id) || null;
+const slugId = n => (String(n).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40) || 'ruoka') + '-' + rid().slice(0,4).toLowerCase();
+function foodInUse(id){ const c=cfg(); return c.kibFood===id || (c.plan||[]).some(p=>p.food===id); }
+function openFoodEdit(id){ const f=id ? L.foodById(id) : {tyyppi:'raaka', yksikko:'kpl', taysravinto:true}, base=id?baseFood(id):null, edit=S.foodEdits.find(x=>x.id===id);
+  if(id && !f) return;
+  const v=k=>f[k]==null?'':f[k], num=(k,l,u)=>`<label class="f">${l} (${u})${estB(f,k)}<input name="${k}" type="number" step="any" min="0" inputmode="decimal" value="${v(k)}" ${k==='kcal_100g'?'required':''}></label>`;
+  openModal(id ? `Muokkaa: ${shortName(f)}` : 'Uusi ruoka', `
+    <label class="f">Nimi<input name="nimi" maxlength="80" required value="${esc(v('nimi'))}" placeholder="esim. MUSH Vaisto kana"></label>
+    <div class="two"><label class="f">Tyyppi<select name="tyyppi">${Object.entries(FTYPE).map(([k,[ic,l]])=>`<option value="${k}" ${f.tyyppi===k?'selected':''}>${ic} ${l}</option>`).join('')}</select></label>
+    <label class="f">Annetaan<select name="yksikko"><option value="kpl" ${f.yksikko==='kpl'?'selected':''}>kappaleina (pullat)</option><option value="g" ${f.yksikko!=='kpl'?'selected':''}>grammoina</option></select></label></div>
+    <label class="f" style="flex-direction:row;align-items:center;gap:10px"><input type="checkbox" name="taysravinto" ${f.taysravinto?'checked':''} style="width:auto"> Täysravinto (sopii ainoaksi ruoaksi)</label>
+    <div class="two">${EDIT_NUM.map(([k,l,u])=>num(k,l,u)).join('')}
+    <label class="f">Enintään (% energiasta)<input name="max_pct" type="number" step="1" min="0" max="100" inputmode="numeric" value="${f.max_osuus_energiasta?Math.round(f.max_osuus_energiasta*100):''}" placeholder="ei rajaa"></label></div>
+    <label class="f">Pakkaus<input name="pakkaus" maxlength="80" value="${esc(v('pakkaus'))}" placeholder="esim. 3 kg pussi"></label>
+    <label class="f">Huomiot<textarea name="huomiot" rows="2" maxlength="500">${esc(v('huomiot'))}</textarea></label>
+    <label class="f">Koostumus<textarea name="koostumus" rows="2" maxlength="1000">${esc(v('koostumus'))}</textarea></label>
+    <p class="note">Tyhjä kenttä = ei tiedossa. Muokattu arvo ei ole enää <span class="est">arvio</span>.</p>
+    ${edit&&base?`<button type="button" class="ghost" data-foodact="reset" style="width:100%">↺ Palauta alkuperäiset tiedot</button>`:''}
+    ${id?`<button type="button" class="ghost" data-foodact="del" style="width:100%;margin-top:8px;color:var(--crit)">${base?'🙈 Piilota ruoka':'🗑 Poista ruoka'}</button>`:''}`,
+  async fm=>{ const num1=k=>{ const x=parseFloat(String(fm[k]??'').replace(',','.')); return x>=0 ? x : null; };
+    const d={nimi:String(fm.nimi||'').trim().slice(0,80), tyyppi:fm.tyyppi, yksikko:fm.yksikko, taysravinto:!!fm.taysravinto,
+      pakkaus:String(fm.pakkaus||'').trim()||null, huomiot:String(fm.huomiot||'').trim()||null, koostumus:String(fm.koostumus||'').trim()||null,
+      max_osuus_energiasta: num1('max_pct')>0 ? Math.min(100,num1('max_pct'))/100 : null};
+    for(const [k] of EDIT_NUM) d[k]=num1(k);
+    if(!d.nimi || !(d.kcal_100g>0)) return toast('Nimi ja energia (kcal / 100 g) tarvitaan.');
+    let ok;
+    if(base){ const diff={}; for(const [k,val] of Object.entries(d)){ const bv=base[k]??null; if(JSON.stringify(bv)!==JSON.stringify(val)) diff[k]=val; }
+      ok = Object.keys(diff).length ? await store.setFood(id, {...diff, t:Date.now(), by:S.uid||null}) : (edit ? await store.delFood(id) : true); }
+    else ok = await store.setFood(id || slugId(d.nimi), {...d, custom:true, t:Date.now(), by:S.uid||null});
+    if(ok){ toast(`📚 ${d.nimi} tallennettu`); renderFoods(); render(); } }, 'Tallenna');
+  $('modalForm').querySelectorAll('[data-foodact]').forEach(b=>b.onclick=async()=>{ const act=b.dataset.foodact;
+    if(act==='del' && foodInUse(id)) return toast('Ruoka on käytössä ateriasuunnitelmassa – vaihda ensin ateriat asetuksista.');
+    if(act==='del' && !confirm(base?`Piilotetaanko ${f.nimi}? Sen voi palauttaa myöhemmin.`:`Poistetaanko ${f.nimi}?`)) return;
+    closeModal();
+    const ok = act==='reset' ? await store.delFood(id) : base ? await store.setFood(id,{hidden:true,t:Date.now(),by:S.uid||null}) : await store.delFood(id);
+    if(ok){ toast(act==='reset'?'↺ Alkuperäiset tiedot palautettu':base?'🙈 Ruoka piilotettu':'🗑 Ruoka poistettu'); renderFoods(); render(); } }); }
 document.addEventListener('click', e=>{ if(e.target.closest('[data-openfoods]')) openFoods(); });
 
 $('invForm').onsubmit=async e=>{ e.preventDefault(); const f=Object.fromEntries(new FormData($('invForm'))); const name=String(f.name).trim().slice(0,40); if(!name) return;
@@ -925,7 +970,9 @@ async function finish(){
 /* ---------- käynnistys ---------- */
 const use = n => (window.claude && typeof window.claude.use==='function') ? window.claude.use(n).catch(()=>null) : Promise.resolve(null);
 /** Ruokien ravintotietokanta (data/ruoat.json, myös offline-välimuistissa). */
-const foodsReady = fetch('data/ruoat.json').then(r=>r.json()).then(j=>{ S.foodDb=j; L.useFoods(j.ruoat); render(); if(!$('wiz').hidden && D) drawStep(); })
+/** Pohjatiedot + omat muutokset → käytössä oleva ruokalista. */
+function applyFoods(){ if(!S.foodDb) return; L.useFoods(L.mergeFoods(S.foodDb.ruoat, S.foodEdits)); if(!$('foods').hidden) renderFoods(); }
+const foodsReady = fetch('data/ruoat.json').then(r=>r.json()).then(j=>{ S.foodDb=j; applyFoods(); render(); if(!$('wiz').hidden && D) drawStep(); })
   .catch(e=>console.warn('ruoat.json:', e));
 render(); setInterval(()=>{ if($('wiz').hidden) render(); }, 60000);
 (async()=>{
@@ -948,6 +995,7 @@ render(); setInterval(()=>{ if($('wiz').hidden) render(); }, 60000);
   subFeeds(); subRaw();
   S.unsubs.push(db.collection('notes').orderBy('t','desc').limit(200).onSnapshot(q=>{ S.notes=q.docs.map(d=>({id:d.id,...d.data()})); rr(); }, onErr));
   S.unsubs.push(db.collection('items').orderBy('order').limit(100).onSnapshot(q=>{ S.items=q.docs.map(d=>({id:d.id,...d.data()})); rr(); if(!$('inv').hidden) renderInv(); }, onErr));
+  S.unsubs.push(db.collection('foods').onSnapshot(q=>{ S.foodEdits=q.docs.map(d=>({...d.data(),id:d.id})); applyFoods(); rr(); }, onErr));
   S.unsubs.push(db.collection('purchases').orderBy('t','desc').limit(10).onSnapshot(q=>{ S.purchases=q.docs.map(d=>({id:d.id,...d.data()})); rr(); }, onErr));
 })();
 </script>

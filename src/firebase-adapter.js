@@ -189,7 +189,7 @@
     try { if ((await db.doc('config/settings').get()).exists) return; } catch (e) { return; }
     if (!confirm('Tässä selaimessa on aiemmin tallennettuja tietoja (' + (d.cfg.dogName || 'koira') + '). Siirretäänkö ne jaettuun tietoon?')) return;
     const ops = [['config/settings', d.cfg], ['stock/base', d.base], ['raw/base', d.rawBase]].filter(x => x[1]);
-    for (const k of ['feeds', 'rawlog', 'purchases', 'notes', 'items'])
+    for (const k of ['feeds', 'rawlog', 'purchases', 'notes', 'items', 'foods'])
       for (const it of (d[k] || [])) { const { id, ...rest } = it; ops.push([k + '/' + id, rest]); }
     for (let i = 0; i < ops.length; i += 400) {
       const b = F.writeBatch(fdb);

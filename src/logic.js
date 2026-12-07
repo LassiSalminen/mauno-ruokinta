@@ -22,6 +22,16 @@
   let FOODS = [];
   const useFoods = list => { FOODS = Array.isArray(list) ? list : []; return FOODS; };
   const foods = () => FOODS;
+  /** Yhdistää pohjatiedot (ruoat.json) ja käyttäjän muutokset (Firestore foods/{id}).
+   * Muutosdoc: {id, ...muutetut kentät} pohjaruoalle, {id, custom:true, ...} omalle ruoalle, {id, hidden:true} piilotetulle.
+   * Muokatut kentät eivät ole enää arvioita. */
+  function mergeFoods(base, edits){ const by={}, ids=new Set((base||[]).map(b=>b.id)); (edits||[]).forEach(e=>{ if(e && e.id) by[e.id]=e; });
+    const strip=e=>{ const f={...e}; for(const k of ['id','hidden','custom','t','by']) delete f[k]; return f; };
+    const out=[];
+    for(const b of base||[]){ const e=by[b.id]; if(e && e.hidden) continue; if(!e){ out.push(b); continue; }
+      const f=strip(e); out.push({...b, ...f, id:b.id, muokattu:true, arvioita:(b.arvioita||[]).filter(k=>!(k in f))}); }
+    for(const e of edits||[]) if(e && e.custom && !e.hidden && !ids.has(e.id)) out.push({arvioita:[], ...strip(e), id:e.id, oma:true});
+    return out; }
   const foodById = id => (id && FOODS.find(f=>f.id===id)) || null;
   const kibFoodOf = c => foodById(c.kibFood) || FOODS.find(f=>f.tyyppi==='kuiva') || null;
   const rawFoodOf = (c,p) => foodById(p && p.food) || FOODS.find(f=>f.tyyppi==='raaka' && f.taysravinto) || null;
@@ -166,7 +176,7 @@
 
   const api = {DAY,HOUR,DEF_TIMES,SLOT_NAMES,DEF,PLAN0,dayStart,cfgOf,planOf,slotGOf,slotKcalOf,slotsOf,kcalTarget,hasRawC,hasKibC,rawPerDayC,kibPerDayC,
     hasRawP,hasKibP,kibGOfP,rawGOfP,needsKplG,stockKplG,kgToKpl,kibGOfF,dayType,slotsFor,rawPerDayFor,pruneDayTypes,
-    useFoods,foods,foodById,kibFoodOf,rawFoodOf,kplGOf,kibKcal,rawKcal,wetKcal,feedKcalParts,feedKcal,kcalToday,shareWarnings,per1000,nutrientCheck,
+    useFoods,foods,mergeFoods,foodById,kibFoodOf,rawFoodOf,kplGOf,kibKcal,rawKcal,wetKcal,feedKcalParts,feedKcal,kcalToday,shareWarnings,per1000,nutrientCheck,
     isTreat,isKib,todayFeeds,stockG,kibRate,rawState,rawNeed,rawNeedBy,rawPerDayOf,defRawId,activity,reminders,ymd};
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.MaunoLogic = api;
 })(typeof self !== 'undefined' ? self : this);
