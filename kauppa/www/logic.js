@@ -40,7 +40,7 @@
   /** Ruokaa jäljellä: {g, days, end, low} tai null, jos määrää ei ole kerrottu. `c` = kirjaushetki. */
   function stock(s, now) {
     if (!s.stock) return null;
-    const g = Math.max(0, s.stock.g - s.feeds.filter(f => f.c > s.stock.t).reduce((a, f) => a + f.g, 0));
+    const g = Math.max(0, s.stock.g - (s.used?.t === s.stock.t ? s.used.g : 0) - s.feeds.filter(f => f.c > s.stock.t).reduce((a, f) => a + f.g, 0));
     const d = dayG(s), days = d > 0 ? Math.floor(g / d) : null;
     return { g, days, end: days == null ? null : at(now, days, 12, 0), low: days != null && days < s.warnDays };
   }
@@ -48,8 +48,11 @@
   function prune(s, now, keep = 60) {
     const lim = ymd(at(now, -keep, 12, 0)), old = s.feeds.filter(f => f.day < lim);
     if (!old.length) return s;
-    const st = s.stock && { ...s.stock, g: s.stock.g - old.filter(f => f.c > s.stock.t).reduce((a, f) => a + f.g, 0) };
-    return { ...s, stock: st, feeds: s.feeds.filter(f => f.day >= lim) };
+    // Varastoa ei muuteta, koska perhe jakaa sen: siivotut grammat muistetaan erikseen.
+    const cut = s.stock ? old.filter(f => f.c > s.stock.t).reduce((a, f) => a + f.g, 0) : 0, before = s.stock && s.used?.t === s.stock.t ? s.used.g : 0;
+    const out = { ...s, used: s.stock ? { t: s.stock.t, g: before + cut } : null, feeds: s.feeds.filter(f => f.day >= lim) };
+    if (s.fam) { const seen = { ...s.fam.seen }; for (const f of old) delete seen['f:' + f.id]; out.fam = { ...s.fam, seen }; }
+    return out;
   }
   /** Pysyvä tunnus ajasta ja lajista: näkyvissä oleva vanha ilmoitus ei saa vaihtua toiseksi, kun uudet ajastetaan. */
   const notifId = (t, kind) => Math.round(t / 6e4) * 8 + kind;
@@ -59,6 +62,12 @@
     if (!s.ready || !m || !/^\d{4}-\d\d-\d\d$/.test(day) || day > ymd(now) || doneFeed(s, day, slot)) return null;
     const [y, mo, d] = day.split('-').map(Number), [h, mm] = m.time.split(':').map(Number);
     return { slot, g: m.g, day, t: day === ymd(now) ? now : new Date(y, mo - 1, d, h, mm).getTime() };
+  }
+  /** Kotinäytön widgetin tiedot: vain tämän päivän ateriat. `who` antaa kirjaajan nimen. */
+  function widget(s, now, who = () => '') {
+    const day = ymd(now), done = {};
+    s.meals.forEach((_, i) => { const f = doneFeed(s, day, i); if (!f) return; const d = new Date(f.t), w = who(f); done[i] = `${String(d.getHours()).padStart(2, '0')}.${String(d.getMinutes()).padStart(2, '0')}${w ? ` ${w}` : ''}`; });
+    return { dog: s.dog.name, day, meals: s.meals.map((m, i) => ({ name: mealName(s, i), time: m.time.replace(':', '.') })), done };
   }
   /** Tulevat puhelimen ilmoitukset seuraaville päiville. Jo annetuista aterioista ei muistuteta. */
   function notifications(s, now) {
@@ -76,6 +85,6 @@
     return out.sort((a, b) => a.at - b.at);
   }
 
-  const api = { DAY, MEAL_TIMES, MEAL_NAMES, TYPES, ymd, at, num, kcal100, suggestDayG, splitDay, dayG, mealName, feedsOf, givenG, doneFeed, stock, prune, notifId, feedFromNotif, notifications };
+  const api = { DAY, MEAL_TIMES, MEAL_NAMES, TYPES, ymd, at, num, kcal100, suggestDayG, splitDay, dayG, mealName, feedsOf, givenG, doneFeed, stock, prune, notifId, feedFromNotif, widget, notifications };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Logic = api;
 })(typeof self !== 'undefined' ? self : this);

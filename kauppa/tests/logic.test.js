@@ -51,3 +51,7 @@ test('Annettu-nappi: kirjaa oikean aterian kerran, eilisen eiliselle, eikä tunn
   assert.equal(L.feedFromNotif(s, { day: '2026-11-16', slot: 3 }, five), null); assert.equal(L.feedFromNotif(s, undefined, five), null);
   assert.equal(L.notifications(s, NOW + H)[0].id, x.id); assert.ok(x.id < 2 ** 31);
 });
+test('widget: tämän päivän ateriat, kellonaika ja antaja', () => {
+  const s = base({ feeds: [{ slot: 0, day: '2026-11-16', t: NOW - 4 * H, g: 85, by: 'b' }, { slot: 1, day: '2026-11-15', t: NOW - 20 * H, g: 90 }] });
+  assert.deepEqual(L.widget(s, NOW, f => f.by === 'b' ? 'Annika' : ''), { dog: 'Mauno', day: '2026-11-16', meals: [{ name: 'Aamuruoka', time: '07.30' }, { name: 'Iltaruoka', time: '17.00' }], done: { 0: '08.00 Annika' } });
+});

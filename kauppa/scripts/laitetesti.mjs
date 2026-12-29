@@ -46,4 +46,14 @@ await d.shell(`input tap ${at[0]} ${at[1]}`); await wait(5000);
 p = await (await d.webView({ pkg: PKG }, { timeout: 60000 })).page(); await p.waitForSelector('[data-meal="1"].done', { timeout: 30000 });
 console.log('Annettu-nappi kirjasi aterian:', await p.textContent('[data-meal="1"]')); await shot('8-annettu');
 await wait(2000); const left = String(await d.shell('dumpsys notification --noredact')).split('Notification List')[1] || ''; assert.ok(!/NotificationRecord[^\n]*com\.maunoapp\.koira/.test(left), 'muistutus poistui');
+
+// Widget: lisää kotinäytölle, kirjaa ateria siitä
+await p.click('[data-meal="0"]').catch(() => {}); await p.click('#mDel').catch(() => {}); await p.waitForTimeout(1000); await p.click('[data-go=settings]'); await p.click('[data-act=widget]'); await wait(4000); await shot('9-widgetin-lisays');
+const add = await find(/text="[^"]*(?:Add to home|Add automatically)[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/i); assert.ok(add, 'widgetin lisäys näkyy'); await d.shell(`input tap ${add[0]} ${add[1]}`); await wait(3000);
+await d.shell('input keyevent 3'); await wait(4000); await shot('10-widget');
+const btn = await find(/text="Aamuruoka annettu"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/); assert.ok(btn, 'widget näyttää seuraavan aterian'); await d.shell(`input tap ${btn[0]} ${btn[1]}`); await wait(4000);
+await p.waitForSelector('[data-go=home]', { timeout: 5000 }).then(() => p.click('[data-go=home]')).catch(() => {}); await p.waitForSelector('[data-meal="0"].done', { timeout: 15000 });
+await d.shell('input keyevent 3'); await wait(3000); await shot('11-widget-annettu'); assert.ok(await find(/text="✅ Kaikki ruoat annettu tänään"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/), 'widget päivittyi'); console.log('widget kirjasi aterian ja päivittyi');
+// Kutsulinkki avaa liittymisen
+await d.shell(`am start -W -a android.intent.action.VIEW -d com.maunoapp.koira://k/abcdefghijklmnopqrstuv`); await wait(2000); assert.equal(await p.textContent('#modalTitle'), 'Liity perheeseen'); console.log('kutsulinkki avaa liittymisen');
 await d.close();

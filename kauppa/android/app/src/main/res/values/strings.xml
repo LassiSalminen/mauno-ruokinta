@@ -4,4 +4,8 @@
     <string name="title_activity_main">Mauno</string>
     <string name="package_name">com.maunoapp.koira</string>
     <string name="custom_url_scheme">com.maunoapp.koira</string>
+    <string name="widget_kuvaus">Onko koira jo syönyt</string>
+    <string name="widget_avaa">Avaa sovellus ja lisää koira</string>
+    <string name="widget_kaikki">✅ Kaikki ruoat annettu tänään</string>
+    <string name="widget_anna">%s annettu</string>
 </resources>

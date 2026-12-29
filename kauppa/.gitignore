@@ -3,3 +3,5 @@ test-results/
 kuvat/
 laite/
 build/
+.wrangler/
+wrangler.oma.jsonc
