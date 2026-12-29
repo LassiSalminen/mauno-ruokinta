@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>fi</string>
 	<key>CFBundleDisplayName</key>
-        <string>Ruokakuppi</string>
+        <string>Mauno</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>

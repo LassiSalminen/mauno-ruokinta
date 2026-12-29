@@ -42,3 +42,12 @@ test('kesäajan vaihto: ruoka-aika pysyy samassa kellonajassa', () => {
   const n = L.notifications(base(), new Date('2027-03-27T20:00:00+02:00').getTime());
   assert.equal(n[0].at, new Date('2027-03-28T07:30:00+03:00').getTime());
 });
+test('Annettu-nappi: kirjaa oikean aterian kerran, eilisen eiliselle, eikä tunnus muutu', () => {
+  const s = base({ ready: true }), x = L.notifications(s, NOW)[0], five = x.at + 5 * 6e4;
+  assert.deepEqual(x.extra, { day: '2026-11-16', slot: 1 });
+  assert.deepEqual(L.feedFromNotif(s, x.extra, five), { slot: 1, g: 90, day: '2026-11-16', t: five });
+  const late = L.feedFromNotif(s, x.extra, x.at + 20 * H); assert.equal(late.day, '2026-11-16'); assert.equal(late.t, x.at);
+  assert.equal(L.feedFromNotif({ ...s, feeds: [{ slot: 1, day: '2026-11-16', g: 90 }] }, x.extra, five), null);
+  assert.equal(L.feedFromNotif(s, { day: '2026-11-16', slot: 3 }, five), null); assert.equal(L.feedFromNotif(s, undefined, five), null);
+  assert.equal(L.notifications(s, NOW + H)[0].id, x.id); assert.ok(x.id < 2 ** 31);
+});

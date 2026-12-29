@@ -2,7 +2,7 @@
 import { _android } from '@playwright/test';
 import assert from 'node:assert';
 import { mkdir } from 'node:fs/promises';
-const PKG = 'fi.ruokakuppi.app', [d] = await _android.devices();
+const PKG = 'com.maunoapp.koira', [d] = await _android.devices();
 await mkdir('laite', { recursive: true });
 const open = async () => { await d.shell(`am start -W -n ${PKG}/.MainActivity`); const w = await d.webView({ pkg: PKG }, { timeout: 60000 }); return w.page(); };
 const shot = n => d.screenshot({ path: `laite/${n}.png` });
@@ -29,4 +29,22 @@ const st = await p.evaluate(() => ({ backs: window.backs, h1: document.querySele
 console.log(String(await d.shell('dumpsys window | grep mCurrentFocus'))); await shot('6-takaisin');
 console.log(String(await d.shell('logcat -d -t 400')).split('\n').filter(l => /Capacitor|chromium|AndroidRuntime/.test(l)).slice(-40).join('\n'));
 assert.equal(st.h1, 'Mauno', 'takaisin-ele palaa etusivulle');
+
+// Oikea muistutus: ateria parin minuutin päähän, sovellus taustalle, odota ilmoitusta ja paina Annettu
+await d.shell('input keyevent 4'); await p.waitForTimeout(500); p = await open(); p.setDefaultTimeout(30000);
+await p.click('[data-go=settings]');
+const time = await p.evaluate(() => { const t = new Date(Date.now() + 2 * 6e4); return [t.getHours(), t.getMinutes()].map(x => String(x).padStart(2, '0')).join(':'); });
+await p.fill('[name=time1]', time); await p.click('#ok'); await p.waitForTimeout(3000);
+await d.shell('input keyevent 3'); await new Promise(r => setTimeout(r, 2000)); await d.shell(`am kill ${PKG}`);
+console.log('sovelluksen prosessi', JSON.stringify(String(await d.shell(`pidof ${PKG} || true`)).trim()));
+const wait = ms => new Promise(r => setTimeout(r, ms)), t0 = Date.now(); let seen = false;
+while (!seen && Date.now() - t0 < 15 * 6e4) { await wait(5000); seen = String(await d.shell('dumpsys notification --noredact')).includes('Iltaruoka'); }
+console.log('ilmoitus saapui', seen, Math.round((Date.now() - t0) / 1000), 's ajastuksesta, tavoite', time); assert.ok(seen, 'ilmoitus saapui');
+await d.shell('cmd statusbar expand-notifications'); await wait(3000); await shot('7-muistutus');
+const find = async re => { await d.shell('uiautomator dump /sdcard/ui.xml'); const x = String(await d.shell('cat /sdcard/ui.xml')); const m = x.match(re); if (!m) console.log(x.replace(/></g, '>\n<').split('\n').filter(l => /text="[^"]+"/.test(l)).map(l => l.match(/text="[^"]+"/)[0]).join(' ')); return m && [(+m[1] + +m[3]) / 2 | 0, (+m[2] + +m[4]) / 2 | 0]; };
+const at = await find(/text="Annettu"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/i); assert.ok(at, 'Annettu-nappi näkyy'); 
+await d.shell(`input tap ${at[0]} ${at[1]}`); await wait(5000);
+p = await (await d.webView({ pkg: PKG }, { timeout: 60000 })).page(); await p.waitForSelector('[data-meal="1"].done', { timeout: 30000 });
+console.log('Annettu-nappi kirjasi aterian:', await p.textContent('[data-meal="1"]')); await shot('8-annettu');
+await wait(2000); const left = String(await d.shell('dumpsys notification --noredact')).split('Notification List')[1] || ''; assert.ok(!/NotificationRecord[^\n]*com\.maunoapp\.koira/.test(left), 'muistutus poistui');
 await d.close();

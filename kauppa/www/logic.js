@@ -1,4 +1,4 @@
-/* Ruokakuppi – laskenta. Puhtaita funktioita: tila `s` ja ajanhetki `now` parametreina.
+/* Mauno – laskenta. Puhtaita funktioita: tila `s` ja ajanhetki `now` parametreina.
  * Sama tiedosto toimii selaimessa (window.Logic) ja Node-testeissä (require). */
 (function (root) {
   'use strict';
@@ -51,22 +51,31 @@
     const st = s.stock && { ...s.stock, g: s.stock.g - old.filter(f => f.c > s.stock.t).reduce((a, f) => a + f.g, 0) };
     return { ...s, stock: st, feeds: s.feeds.filter(f => f.day >= lim) };
   }
+  /** Pysyvä tunnus ajasta ja lajista: näkyvissä oleva vanha ilmoitus ei saa vaihtua toiseksi, kun uudet ajastetaan. */
+  const notifId = (t, kind) => Math.round(t / 6e4) * 8 + kind;
+  /** Muistutuksen Annettu-napin kirjaus, tai null jos ateria on jo annettu tai sitä ei enää ole. */
+  function feedFromNotif(s, extra, now) {
+    const { day, slot } = extra || {}, m = s.meals[slot];
+    if (!s.ready || !m || !/^\d{4}-\d\d-\d\d$/.test(day) || day > ymd(now) || doneFeed(s, day, slot)) return null;
+    const [y, mo, d] = day.split('-').map(Number), [h, mm] = m.time.split(':').map(Number);
+    return { slot, g: m.g, day, t: day === ymd(now) ? now : new Date(y, mo - 1, d, h, mm).getTime() };
+  }
   /** Tulevat puhelimen ilmoitukset seuraaville päiville. Jo annetuista aterioista ei muistuteta. */
   function notifications(s, now) {
     if (!s.remind) return [];
-    const out = [], n = s.meals.length, add = (t, body) => { if (t > now) out.push({ at: t, title: s.dog.name, body }); };
+    const out = [], n = s.meals.length, add = (t, kind, body, extra) => { if (t > now) out.push({ id: notifId(t, kind), at: t, title: s.dog.name, body, ...(extra && { extra }) }); };
     const thaw = s.food.type === 'raaka' && s.thaw, days = Math.min(14, Math.floor((MAX_NOTIF - 1) / (n + (thaw ? 1 : 0))));
     for (let d = 0; d < days; d++) {
       const day = ymd(at(now, d, 12, 0));
       s.meals.forEach((m, i) => { if (doneFeed(s, day, i)) return; const [h, mm] = m.time.split(':').map(Number);
-        add(at(now, d, h, mm), `${TYPES[s.food.type].ic} ${mealName(s, i)}: ${m.g} g`); });
-      if (thaw) add(at(now, d, THAW_HOUR, 0), `🧊 Ota huomisen ruoka sulamaan: ${dayG(s)} g`);
+        add(at(now, d, h, mm), i, `${TYPES[s.food.type].ic} ${mealName(s, i)}: ${m.g} g`, { day, slot: i }); });
+      if (thaw) add(at(now, d, THAW_HOUR, 0), 5, `🧊 Ota huomisen ruoka sulamaan: ${dayG(s)} g`);
     }
     const st = stock(s, now);
-    if (st && st.days != null && !st.low) add(at(now, st.days - s.warnDays + 1, STOCK_HOUR, 0), `🛒 Ruoka loppuu pian. Jäljellä noin ${s.warnDays - 1} päivää.`);
-    return out.sort((a, b) => a.at - b.at).map((x, i) => ({ id: i + 1, ...x }));
+    if (st && st.days != null && !st.low) add(at(now, st.days - s.warnDays + 1, STOCK_HOUR, 0), 6, `🛒 Ruoka loppuu pian. Jäljellä noin ${s.warnDays - 1} päivää.`);
+    return out.sort((a, b) => a.at - b.at);
   }
 
-  const api = { DAY, MEAL_TIMES, MEAL_NAMES, TYPES, ymd, at, num, kcal100, suggestDayG, splitDay, dayG, mealName, feedsOf, givenG, doneFeed, stock, prune, notifications };
+  const api = { DAY, MEAL_TIMES, MEAL_NAMES, TYPES, ymd, at, num, kcal100, suggestDayG, splitDay, dayG, mealName, feedsOf, givenG, doneFeed, stock, prune, notifId, feedFromNotif, notifications };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Logic = api;
 })(typeof self !== 'undefined' ? self : this);

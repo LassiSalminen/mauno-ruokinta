@@ -25,7 +25,7 @@ jobs:
 
   android:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -37,7 +37,7 @@ jobs:
       - run: cd android && ./gradlew --no-daemon assembleDebug bundleRelease
       - uses: actions/upload-artifact@v4
         with:
-          name: ruokakuppi-android
+          name: mauno-android
           path: |
             kauppa/android/app/build/outputs/apk/debug/*.apk
             kauppa/android/app/build/outputs/bundle/release/*.aab
@@ -61,7 +61,7 @@ jobs:
 
   ios:
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -74,9 +74,9 @@ jobs:
           ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print(next(x['udid'] for v in json.load(sys.stdin)['devices'].values() for x in v if x['name'].startswith('iPhone')))")
           xcrun simctl boot "$ID" && xcrun simctl bootstatus "$ID" -b
           xcrun simctl install "$ID" build/Build/Products/Debug-iphonesimulator/App.app
-          xcrun simctl launch "$ID" fi.ruokakuppi.app
+          xcrun simctl launch "$ID" com.maunoapp.koira
           sleep 15; mkdir -p laite; xcrun simctl io "$ID" screenshot laite/iphone.png
-          xcrun simctl spawn "$ID" launchctl list | grep fi.ruokakuppi.app
+          xcrun simctl spawn "$ID" launchctl list | grep com.maunoapp.koira
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: ios-kuvat, path: kauppa/laite/ }

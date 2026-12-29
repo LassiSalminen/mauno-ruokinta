@@ -1,4 +1,4 @@
-package fi.ruokakuppi.app;
+package com.maunoapp.koira;
 
 import android.os.Bundle;
 import androidx.activity.EdgeToEdge;

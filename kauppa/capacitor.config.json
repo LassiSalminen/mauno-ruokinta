@@ -1,6 +1,6 @@
 {
-  "appId": "fi.ruokakuppi.app",
-  "appName": "Ruokakuppi",
+  "appId": "com.maunoapp.koira",
+  "appName": "Mauno",
   "webDir": "www",
   "backgroundColor": "#eff6ec",
   "plugins": {

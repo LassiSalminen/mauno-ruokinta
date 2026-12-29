@@ -1,7 +1,7 @@
-/* Ruokakuppi – käyttöliittymä. Kaikki tiedot pysyvät tässä laitteessa. */
+/* Mauno – käyttöliittymä. Kaikki tiedot pysyvät tässä laitteessa. */
 'use strict';
 (async () => {
-const L = window.Logic, KEY = 'ruokakuppi-v1';
+const L = window.Logic, KEY = 'mauno-v1';
 const $ = id => document.getElementById(id), app = $('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const nf = (n, d = 1) => Number(n).toLocaleString('fi-FI', { maximumFractionDigits: d });
@@ -30,11 +30,15 @@ function save() {
 }
 async function schedule() {
   if (!Notif) return;
+  await Notif.registerActionTypes({ types: [{ id: 'ateria', actions: [{ id: 'annettu', title: 'Annettu', foreground: true }] }] });
+  // Annetun aterian muistutus pois näkyvistä
+  const now = Date.now(), done = S.meals.flatMap((m, i) => L.doneFeed(S, L.ymd(now), i) ? [L.notifId(L.at(now, 0, ...m.time.split(':').map(Number)), i)] : []);
+  if (done.length) await Notif.removeDeliveredNotificationsById({ ids: done });
   const { notifications: old } = await Notif.getPending();
   if (old.length) await Notif.cancel({ notifications: old.map(n => ({ id: n.id })) });
   if (!S.ready || !S.remind || (await Notif.checkPermissions()).display !== 'granted') return;
   const list = L.notifications(S, Date.now());
-  if (list.length) await Notif.schedule({ notifications: list.map(n => ({ id: n.id, title: n.title, body: n.body, channelId: 'ruoka', isExactNotification: false, schedule: { at: new Date(n.at), allowWhileIdle: true } })) });
+  if (list.length) await Notif.schedule({ notifications: list.map(n => ({ id: n.id, title: n.title, body: n.body, channelId: 'ruoka', ...(n.extra && { extra: n.extra, actionTypeId: 'ateria' }), isExactNotification: false, schedule: { at: new Date(n.at), allowWhileIdle: true } })) });
 }
 async function askPermission() {
   if (!Notif || !S.remind) return;
@@ -189,7 +193,7 @@ function settings() {
     <section class="card"><h2>Ateriat</h2>${mealForm()}${field('Varoita, kun ruokaa on alle', 'warn', D.warnDays, 'pv')}</section>
     <button class="pri" id="ok">Tallenna</button>
     <section class="card"><h2>Tietosi</h2><p class="note">Tiedot ovat vain tässä puhelimessa. Sovellus ei lähetä niitä minnekään.</p><button class="line danger" id="wipe">Poista kaikki tiedot</button></section>
-    <p class="note" style="text-align:center">Ruokakuppi 0.1.0</p>`;
+    <p class="note" style="text-align:center">Mauno 0.2.0</p>`;
   bind(settings, () => { $('ok').disabled = !readyAll(); });
   $('ok').onclick = async () => { $('ok').disabled = true; await commit(); toast('Tallennettu'); };
   $('pick').onclick = () => $('file').click();
@@ -209,5 +213,10 @@ setInterval(refresh, 60000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { refresh(); if (S.ready) schedule().catch(console.warn); } });
 if (S.ready) { const p = L.prune(S, Date.now()); if (p !== S) { S = p; save(); } else schedule().catch(console.warn); }
 render();
+Notif?.addListener('localNotificationActionPerformed', ({ actionId, notification }) => {
+  if (actionId !== 'annettu') return;
+  const x = notification?.extra, f = L.feedFromNotif(S, x, Date.now()), name = L.mealName(S, x?.slot);
+  if (f) addFeed(f, `${name} annettu`); else if (S.ready) toast(`${name} on jo kirjattu`);
+});
 if (loadFailed) toast('Tallennettuja tietoja ei voitu lukea.');
 })();
