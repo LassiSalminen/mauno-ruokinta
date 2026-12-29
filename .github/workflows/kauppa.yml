@@ -7,10 +7,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: kauppa-${{ github.ref }}
-  cancel-in-progress: true
-
 defaults:
   run:
     working-directory: kauppa
