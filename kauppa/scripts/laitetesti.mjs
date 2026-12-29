@@ -31,7 +31,6 @@ console.log(String(await d.shell('logcat -d -t 400')).split('\n').filter(l => /C
 assert.equal(st.h1, 'Mauno', 'takaisin-ele palaa etusivulle');
 
 // Oikea muistutus: ateria parin minuutin päähän, sovellus taustalle, odota ilmoitusta ja paina Annettu
-await d.shell('input keyevent 4'); await p.waitForTimeout(500); p = await open(); p.setDefaultTimeout(30000);
 await p.click('[data-go=settings]');
 const time = await p.evaluate(() => { const t = new Date(Date.now() + 2 * 6e4); return [t.getHours(), t.getMinutes()].map(x => String(x).padStart(2, '0')).join(':'); });
 await p.fill('[name=time1]', time); await p.click('#ok'); await p.waitForTimeout(3000);
