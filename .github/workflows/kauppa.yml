@@ -1,0 +1,86 @@
+name: Kauppaversio
+
+on:
+  push:
+    paths: ['kauppa/**', '.github/workflows/kauppa.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kauppa-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: kauppa
+
+jobs:
+  testit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm test
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci
+      - run: npx cap sync android
+      - run: cd android && ./gradlew --no-daemon assembleDebug bundleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ruokakuppi-android
+          path: |
+            kauppa/android/app/build/outputs/apk/debug/*.apk
+            kauppa/android/app/build/outputs/bundle/release/*.aab
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          working-directory: kauppa
+          script: |
+            adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+            node scripts/laitetesti.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: android-kuvat, path: kauppa/laite/ }
+
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npx cap sync ios
+      - run: xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet
+      - name: Käynnistä simulaattorissa
+        run: |
+          ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print(next(x['udid'] for v in json.load(sys.stdin)['devices'].values() for x in v if x['name'].startswith('iPhone')))")
+          xcrun simctl boot "$ID" && xcrun simctl bootstatus "$ID" -b
+          xcrun simctl install "$ID" build/Build/Products/Debug-iphonesimulator/App.app
+          xcrun simctl launch "$ID" fi.ruokakuppi.app
+          sleep 15; mkdir -p laite; xcrun simctl io "$ID" screenshot laite/iphone.png
+          xcrun simctl spawn "$ID" launchctl list | grep fi.ruokakuppi.app
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: ios-kuvat, path: kauppa/laite/ }

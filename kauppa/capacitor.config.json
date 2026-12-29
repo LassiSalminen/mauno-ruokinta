@@ -1,0 +1,17 @@
+{
+  "appId": "fi.ruokakuppi.app",
+  "appName": "Ruokakuppi",
+  "webDir": "www",
+  "backgroundColor": "#eff6ec",
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_tassu",
+      "iconColor": "#4b8431"
+    },
+    "SystemBars": {
+      "insetsHandling": "native",
+      "initialViewportFitValueHint": "cover",
+      "style": "LIGHT"
+    }
+  }
+}

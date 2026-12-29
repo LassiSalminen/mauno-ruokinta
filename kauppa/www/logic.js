@@ -1,0 +1,72 @@
+/* Ruokakuppi – laskenta. Puhtaita funktioita: tila `s` ja ajanhetki `now` parametreina.
+ * Sama tiedosto toimii selaimessa (window.Logic) ja Node-testeissä (require). */
+(function (root) {
+  'use strict';
+  const DAY = 864e5;
+  const MEAL_TIMES = { 1: ['08:00'], 2: ['07:30', '17:00'], 3: ['07:00', '12:30', '17:30'], 4: ['07:00', '11:00', '15:00', '19:00'] };
+  const MEAL_NAMES = { 1: ['Ruoka'], 2: ['Aamuruoka', 'Iltaruoka'], 3: ['Aamuruoka', 'Päiväruoka', 'Iltaruoka'], 4: ['Aamuruoka', 'Lounas', 'Välipala', 'Iltaruoka'] };
+  /* Tyypilliset energiamäärät (kcal / 100 g), kun käyttäjä ei tiedä pakkauksen arvoa. */
+  const TYPES = {
+    kuiva: { ic: '🥣', name: 'Kuivaruoka', gen: 'kuivaruokaa', kcal: 370 },
+    marka: { ic: '🥫', name: 'Märkäruoka', gen: 'märkäruokaa', kcal: 90 },
+    raaka: { ic: '🥩', name: 'Raakaruoka', gen: 'raakaruokaa', kcal: 170 },
+  };
+  const THAW_HOUR = 19, STOCK_HOUR = 10, MAX_NOTIF = 60; // iOS sallii 64 odottavaa ilmoitusta
+
+  const pad = n => String(n).padStart(2, '0');
+  const ymd = t => { const d = new Date(t); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+  /** Paikallinen kellonaika `offset` päivän päässä (kestää kesä- ja talviajan vaihdon). */
+  const at = (now, offset, hh, mm) => { const d = new Date(now); d.setDate(d.getDate() + offset); d.setHours(hh, mm, 0, 0); return d.getTime(); };
+  const num = v => { const x = parseFloat(String(v ?? '').replace(',', '.')); return Number.isFinite(x) ? x : null; };
+
+  const kcal100 = food => food.kcal100 || TYPES[food.type].kcal;
+  /** Aikuisen koiran energiantarpeen arvio: kerroin × kg^0,75 (FEDIAF: 95 vähän, 110 kohtalaisesti liikkuva).
+   *  Pennuille kaava ei sovi, joten niille ei ehdoteta määrää. */
+  function suggestDayG(dog, food) {
+    if (dog.age === 'pentu' || !(dog.kg > 0)) return null;
+    const kcal = (dog.active ? 110 : 95) * Math.pow(dog.kg, 0.75);
+    return Math.max(5, Math.round(kcal / kcal100(food) * 100 / 5) * 5);
+  }
+  /** Jakaa päivän grammat tasan aterioille; pyöristysero menee viimeiselle. */
+  function splitDay(dayG, n) {
+    const each = Math.floor(dayG / n), out = Array(n).fill(each); out[n - 1] += dayG - each * n; return out;
+  }
+  const dayG = s => s.meals.reduce((a, m) => a + m.g, 0);
+  const mealName = (s, i) => (MEAL_NAMES[s.meals.length] || [])[i] || 'Ruoka';
+  const feedsOf = (s, day) => s.feeds.filter(f => f.day === day);
+  const givenG = (s, day) => feedsOf(s, day).reduce((a, f) => a + f.g, 0);
+  const doneFeed = (s, day, slot) => s.feeds.find(f => f.day === day && f.slot === slot) || null;
+
+  /** Ruokaa jäljellä: {g, days, end, low} tai null, jos määrää ei ole kerrottu. `c` = kirjaushetki. */
+  function stock(s, now) {
+    if (!s.stock) return null;
+    const g = Math.max(0, s.stock.g - s.feeds.filter(f => f.c > s.stock.t).reduce((a, f) => a + f.g, 0));
+    const d = dayG(s), days = d > 0 ? Math.floor(g / d) : null;
+    return { g, days, end: days == null ? null : at(now, days, 12, 0), low: days != null && days < s.warnDays };
+  }
+  /** Poistaa yli `keep` päivää vanhat kirjaukset niin, ettei jäljellä oleva ruokamäärä muutu. */
+  function prune(s, now, keep = 60) {
+    const lim = ymd(at(now, -keep, 12, 0)), old = s.feeds.filter(f => f.day < lim);
+    if (!old.length) return s;
+    const st = s.stock && { ...s.stock, g: s.stock.g - old.filter(f => f.c > s.stock.t).reduce((a, f) => a + f.g, 0) };
+    return { ...s, stock: st, feeds: s.feeds.filter(f => f.day >= lim) };
+  }
+  /** Tulevat puhelimen ilmoitukset seuraaville päiville. Jo annetuista aterioista ei muistuteta. */
+  function notifications(s, now) {
+    if (!s.remind) return [];
+    const out = [], n = s.meals.length, add = (t, body) => { if (t > now) out.push({ at: t, title: s.dog.name, body }); };
+    const thaw = s.food.type === 'raaka' && s.thaw, days = Math.min(14, Math.floor((MAX_NOTIF - 1) / (n + (thaw ? 1 : 0))));
+    for (let d = 0; d < days; d++) {
+      const day = ymd(at(now, d, 12, 0));
+      s.meals.forEach((m, i) => { if (doneFeed(s, day, i)) return; const [h, mm] = m.time.split(':').map(Number);
+        add(at(now, d, h, mm), `${TYPES[s.food.type].ic} ${mealName(s, i)}: ${m.g} g`); });
+      if (thaw) add(at(now, d, THAW_HOUR, 0), `🧊 Ota huomisen ruoka sulamaan: ${dayG(s)} g`);
+    }
+    const st = stock(s, now);
+    if (st && st.days != null && !st.low) add(at(now, st.days - s.warnDays + 1, STOCK_HOUR, 0), `🛒 Ruoka loppuu pian. Jäljellä noin ${s.warnDays - 1} päivää.`);
+    return out.sort((a, b) => a.at - b.at).map((x, i) => ({ id: i + 1, ...x }));
+  }
+
+  const api = { DAY, MEAL_TIMES, MEAL_NAMES, TYPES, ymd, at, num, kcal100, suggestDayG, splitDay, dayG, mealName, feedsOf, givenG, doneFeed, stock, prune, notifications };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Logic = api;
+})(typeof self !== 'undefined' ? self : this);

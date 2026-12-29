@@ -1,0 +1,23 @@
+// Käy sovelluksen läpi Android-emulaattorissa: aloitus, kirjaus, uudelleenkäynnistys ja ajastetut ilmoitukset.
+import { _android } from '@playwright/test';
+import assert from 'node:assert';
+import { mkdir } from 'node:fs/promises';
+const PKG = 'fi.ruokakuppi.app', [d] = await _android.devices();
+await mkdir('laite', { recursive: true });
+const open = async () => { await d.shell(`am start -W -n ${PKG}/.MainActivity`); const w = await d.webView({ pkg: PKG }, { timeout: 60000 }); return w.page(); };
+const shot = n => d.screenshot({ path: `laite/${n}.png` });
+await d.shell(`pm grant ${PKG} android.permission.POST_NOTIFICATIONS`);
+let p = await open(); p.setDefaultTimeout(30000);
+await p.fill('[name=name]', 'Mauno'); await p.fill('[name=kg]', '12,5'); await shot('1-koira'); await p.click('#next');
+await p.click('[data-v=raaka]'); await shot('2-ruoka'); await p.click('#next'); await shot('3-ateriat'); await p.click('#next');
+await p.click('[data-meal="0"]'); await p.waitForTimeout(2000); await shot('4-etusivu');
+const pend = await p.evaluate(async () => (await window.Capacitor.Plugins.LocalNotifications.getPending()).notifications);
+console.log('ajastettuja', pend.length, JSON.stringify(pend[0]));
+assert.ok(pend.length > 20 && pend.length <= 60, 'ilmoitukset ajastettu');
+assert.ok(pend.some(n => /sulamaan/.test(n.body)));
+const alarms = String(await d.shell('dumpsys alarm')); assert.ok(alarms.includes(PKG), 'hälytys näkyy järjestelmässä');
+await d.shell(`am force-stop ${PKG}`); p = await open();
+await p.waitForSelector('[data-meal="0"].done', { timeout: 30000 }); console.log('tiedot säilyivät uudelleenkäynnistyksessä');
+await shot('5-uudelleen');
+await p.click('[data-go=settings]'); await d.shell('input keyevent 4'); await p.waitForSelector('[data-meal="0"]'); console.log('takaisin-ele toimii');
+await d.close();
