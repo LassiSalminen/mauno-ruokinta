@@ -11,7 +11,8 @@ let p = await open(); p.setDefaultTimeout(30000);
 await p.fill('[name=name]', 'Mauno'); await p.fill('[name=kg]', '12,5'); await shot('1-koira'); await p.click('#next');
 await p.click('[data-v=raaka]'); await shot('2-ruoka'); await p.click('#next'); await shot('3-ateriat'); await p.click('#next');
 await p.click('[data-meal="0"]'); await p.waitForTimeout(2000); await shot('4-etusivu');
-const pend = await p.evaluate(async () => (await window.Capacitor.Plugins.LocalNotifications.getPending()).notifications);
+const getPend = () => p.evaluate(async () => (await window.Capacitor.Plugins.LocalNotifications.getPending()).notifications); let pend = [];
+for (let i = 0; i < 20 && !pend.length; i++) { pend = await getPend(); await p.waitForTimeout(500); }
 console.log('ajastettuja', pend.length, JSON.stringify(pend[0]));
 assert.ok(pend.length > 20 && pend.length <= 60, 'ilmoitukset ajastettu');
 assert.ok(pend.some(n => /sulamaan/.test(n.body)));

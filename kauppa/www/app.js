@@ -42,16 +42,18 @@ function persist() {
   queue = queue.then(() => write(v)).catch(e => { console.warn(e); toast('Tallennus epäonnistui. Yritä uudelleen.'); }).then(() => updateWidget().catch(console.warn)).then(schedule).catch(e => console.warn(e));
   return queue;
 }
-async function schedule() {
+let scheduling = Promise.resolve();
+const schedule = () => scheduling = scheduling.catch(() => {}).then(doSchedule);
+async function doSchedule() {
   if (!Notif) return;
   await Notif.registerActionTypes({ types: [{ id: 'ateria', actions: [{ id: 'annettu', title: 'Annettu', foreground: true }] }] });
   // Annetun aterian muistutus pois näkyvistä
   const now = Date.now(), done = S.meals.flatMap((m, i) => L.doneFeed(S, L.ymd(now), i) ? [L.notifId(L.at(now, 0, ...m.time.split(':').map(Number)), i)] : []);
   if (done.length) await Notif.removeDeliveredNotificationsById({ ids: done });
   const { notifications: old } = await Notif.getPending();
-  if (old.length) await Notif.cancel({ notifications: old.map(n => ({ id: n.id })) });
-  if (!S.ready || !S.remind || (await Notif.checkPermissions()).display !== 'granted') return;
-  const list = L.notifications(S, Date.now());
+  const on = S.ready && S.remind && (await Notif.checkPermissions()).display === 'granted', list = on ? L.notifications(S, Date.now()) : [], keep = new Set(list.map(n => n.id));
+  // Perutaan vain tarpeettomat. Samat tunnukset korvautuvat, joten muistutukset eivät ole hetkeäkään poissa.
+  const gone = old.filter(n => !keep.has(n.id)); if (gone.length) await Notif.cancel({ notifications: gone.map(n => ({ id: n.id })) });
   if (list.length) await Notif.schedule({ notifications: list.map(n => ({ id: n.id, title: n.title, body: n.body, channelId: 'ruoka', ...(n.extra && { extra: n.extra, actionTypeId: 'ateria' }), isExactNotification: false, schedule: { at: new Date(n.at), allowWhileIdle: true } })) });
 }
 async function askPermission() {
@@ -282,7 +284,7 @@ function settings() {
     ${famCard()}
     ${Widget ? `<section class="card"><h2>Kotinäyttö</h2><p class="note">${cap.getPlatform() === 'ios' ? 'Näet widgetistä suoraan, onko koira syönyt. Paina kotinäyttöä tai lukitusnäyttöä pitkään, valitse muokkaus ja etsi Mauno.</p>' : 'Näet widgetistä suoraan, onko koira syönyt.</p><button class="line" data-act="widget">Lisää widget</button>'}</section>` : ''}
     <section class="card"><h2>Tietosi</h2><p class="note">${S.fam ? 'Tiedot ovat perheenne puhelimissa ja palvelimella EU:ssa. Kun viimeinen poistuu perheestä, ne poistetaan palvelimelta.' : 'Tiedot ovat vain tässä puhelimessa. Sovellus ei lähetä niitä minnekään.'}</p><button class="line danger" id="wipe">Poista kaikki tiedot</button></section>
-    <p class="note" style="text-align:center">Mauno 0.5.0</p>`;
+    <p class="note" style="text-align:center">Mauno 0.5.1</p>`;
   bind(settings, () => { $('ok').disabled = !readyAll(); });
   $('ok').onclick = async () => { $('ok').disabled = true; await commit(); toast('Tallennettu'); };
   $('pick').onclick = () => $('file').click();
