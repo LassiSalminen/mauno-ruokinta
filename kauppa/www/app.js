@@ -18,8 +18,9 @@ const write = async v => { if (Prefs) await Prefs.set({ key: KEY, value: v }); e
 /** Widget lukee oman avaimensa, joten sen ei tarvitse tuntea koko tilaa. */
 async function updateWidget() {
   if (!Widget) return;
-  if (S.ready) await Prefs.set({ key: 'widget', value: JSON.stringify(L.widget(S, Date.now(), f => S.fam && f.by && f.by !== S.fam.me ? who(f.by) : '')) }); else await Prefs.remove({ key: 'widget' });
-  await Widget.refresh();
+  const data = S.ready ? JSON.stringify(L.widget(S, Date.now(), f => S.fam && f.by && f.by !== S.fam.me ? who(f.by) : '')) : null;
+  if (data) await Prefs.set({ key: 'widget', value: data }); else await Prefs.remove({ key: 'widget' });
+  await Widget.refresh(data ? { data } : {});
 }
 
 const EMPTY = { dog: { name: '', kg: null, age: 'aikuinen', active: false, photo: '' }, food: { type: 'kuiva', name: '', kcal100: null, dl: null },
@@ -273,7 +274,7 @@ function settings() {
     <section class="card"><h2>Ateriat</h2>${mealForm()}${field('Varoita, kun ruokaa on alle', 'warn', D.warnDays, 'pv')}</section>
     <button class="pri" id="ok">Tallenna</button>
     ${famCard()}
-    ${Widget ? '<section class="card"><h2>Kotinäyttö</h2><p class="note">Näet widgetistä suoraan, onko koira syönyt.</p><button class="line" data-act="widget">Lisää widget</button></section>' : ''}
+    ${Widget ? `<section class="card"><h2>Kotinäyttö</h2><p class="note">${cap.getPlatform() === 'ios' ? 'Näet widgetistä suoraan, onko koira syönyt. Paina kotinäyttöä tai lukitusnäyttöä pitkään, valitse muokkaus ja etsi Mauno.</p>' : 'Näet widgetistä suoraan, onko koira syönyt.</p><button class="line" data-act="widget">Lisää widget</button>'}</section>` : ''}
     <section class="card"><h2>Tietosi</h2><p class="note">${S.fam ? 'Tiedot ovat perheenne puhelimissa ja palvelimella EU:ssa. Kun viimeinen poistuu perheestä, ne poistetaan palvelimelta.' : 'Tiedot ovat vain tässä puhelimessa. Sovellus ei lähetä niitä minnekään.'}</p><button class="line danger" id="wipe">Poista kaikki tiedot</button></section>
     <p class="note" style="text-align:center">Mauno 0.4.0</p>`;
   bind(settings, () => { $('ok').disabled = !readyAll(); });
