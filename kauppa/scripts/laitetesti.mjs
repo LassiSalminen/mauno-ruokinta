@@ -19,5 +19,14 @@ const alarms = String(await d.shell('dumpsys alarm')); assert.ok(alarms.includes
 await d.shell(`am force-stop ${PKG}`); p = await open();
 await p.waitForSelector('[data-meal="0"].done', { timeout: 30000 }); console.log('tiedot säilyivät uudelleenkäynnistyksessä');
 await shot('5-uudelleen');
-await p.click('[data-go=settings]'); await d.shell('input keyevent 4'); await p.waitForSelector('[data-meal="0"]'); console.log('takaisin-ele toimii');
+// Sisältö ei saa jäädä tilapalkin tai navigointipalkin alle
+console.log('ylätunniste', JSON.stringify(await p.evaluate(() => ({ top: document.querySelector('.top').getBoundingClientRect().top, vh: innerHeight, screen: screen.height, dpr: devicePixelRatio, pad: getComputedStyle(document.querySelector('main')).paddingTop }))));
+console.log(String(await d.shell('dumpsys window | grep -E "mCurrentFocus|statusBars|navigationBars" | head -8')));
+await p.click('[data-go=settings]'); await p.waitForSelector('#ok');
+await p.evaluate(() => { window.backs = 0; window.Capacitor.Plugins.App.addListener('backButton', () => { window.backs++; }); }); await p.waitForTimeout(1000);
+await d.shell('input keyevent 4'); await p.waitForTimeout(3000);
+const st = await p.evaluate(() => ({ backs: window.backs, h1: document.querySelector('h1')?.textContent, vis: document.visibilityState })); console.log('takaisin', JSON.stringify(st));
+console.log(String(await d.shell('dumpsys window | grep mCurrentFocus'))); await shot('6-takaisin');
+console.log(String(await d.shell('logcat -d -t 400')).split('\n').filter(l => /Capacitor|chromium|AndroidRuntime/.test(l)).slice(-40).join('\n'));
+assert.equal(st.h1, 'Mauno', 'takaisin-ele palaa etusivulle');
 await d.close();
