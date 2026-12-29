@@ -284,7 +284,7 @@ function settings() {
     ${famCard()}
     ${Widget ? `<section class="card"><h2>Kotinäyttö</h2><p class="note">${cap.getPlatform() === 'ios' ? 'Näet widgetistä suoraan, onko koira syönyt. Paina kotinäyttöä tai lukitusnäyttöä pitkään, valitse muokkaus ja etsi Mauno.</p>' : 'Näet widgetistä suoraan, onko koira syönyt.</p><button class="line" data-act="widget">Lisää widget</button>'}</section>` : ''}
     <section class="card"><h2>Tietosi</h2><p class="note">${S.fam ? 'Tiedot ovat perheenne puhelimissa ja palvelimella EU:ssa. Kun viimeinen poistuu perheestä, ne poistetaan palvelimelta.' : 'Tiedot ovat vain tässä puhelimessa. Sovellus ei lähetä niitä minnekään.'}</p><button class="line danger" id="wipe">Poista kaikki tiedot</button></section>
-    <p class="note" style="text-align:center">Mauno 0.5.1</p>`;
+    <p class="note" style="text-align:center">Mauno 0.6.0</p>`;
   bind(settings, () => { $('ok').disabled = !readyAll(); });
   $('ok').onclick = async () => { $('ok').disabled = true; await commit(); toast('Tallennettu'); };
   $('pick').onclick = () => $('file').click();

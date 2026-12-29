@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "361512013019",
+    "project_id": "mauno-ruokinta-5611e",
+    "storage_bucket": "mauno-ruokinta-5611e.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:361512013019:android:59681c935ccf32ce3210fe",
+        "android_client_info": {
+          "package_name": "com.maunoapp.koira"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "361512013019-1rodf30h2kl69h4aiecqdnqpq0d32p32.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDKafQnADnaLP3C4Kyi7Bhtz8Q_krctRR0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "361512013019-1rodf30h2kl69h4aiecqdnqpq0d32p32.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

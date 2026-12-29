@@ -6,6 +6,8 @@ const PKG = 'com.maunoapp.koira', [d] = await _android.devices();
 await mkdir('laite', { recursive: true });
 const open = async () => { await d.shell(`am start -W -n ${PKG}/.MainActivity`); const w = await d.webView({ pkg: PKG }, { timeout: 60000 }); return w.page(); };
 const shot = n => d.screenshot({ path: `laite/${n}.png` });
+// Hitaan emulaattorin aloitusnäyttö voi jumittua, ja sen virheikkuna söisi näppäinpainallukset
+await d.shell('settings put global hide_error_dialogs 1'); await d.shell('am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS');
 await d.shell(`pm grant ${PKG} android.permission.POST_NOTIFICATIONS`);
 let p = await open(); p.setDefaultTimeout(30000);
 await p.fill('[name=name]', 'Mauno'); await p.fill('[name=kg]', '12,5'); await shot('1-koira'); await p.click('#next');
@@ -57,6 +59,8 @@ await p.waitForSelector('[data-go=home]', { timeout: 5000 }).then(() => p.click(
 await d.shell('input keyevent 3'); await wait(3000); await shot('11-widget-annettu'); assert.ok(await find(/text="✅ Kaikki ruoat annettu tänään"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/), 'widget päivittyi'); console.log('widget kirjasi aterian ja päivittyi');
 // Kutsulinkki avaa liittymisen
 await d.shell(`am start -W -a android.intent.action.VIEW -d com.maunoapp.koira://k/abcdefghijklmnopqrstuv`); await wait(2000); assert.equal(await p.textContent('#modalTitle'), 'Liity perheeseen'); console.log('kutsulinkki avaa liittymisen');
+// Firebase: puhelin saa laitetunnuksen
+const tok = await p.evaluate(() => Promise.race([window.Capacitor.Plugins.Widget.pushToken(), new Promise(r => setTimeout(() => r({ late: true }), 25000))])); console.log('laitetunnus', tok.token ? `saatu (${tok.token.length} merkkiä)` : JSON.stringify(tok)); assert.ok(tok.token, 'Firebase antaa laitetunnuksen');
 // Perheen ilmoitus sovelluksen ollessa kiinni: huomisen muistutus pois, ilmoitus näkyviin
 await p.click('#mNo').catch(() => {}); const day = await p.evaluate(() => { const L = window.Logic; return { d: L.ymd(L.at(Date.now(), 1, 12, 0)), today: L.ymd(Date.now()) }; });
 await d.shell('input keyevent 3'); await wait(1000); await d.shell(`am kill ${PKG}`);
