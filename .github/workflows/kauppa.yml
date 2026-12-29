@@ -1,6 +1,7 @@
 name: Kauppaversio
 
 on:
+  workflow_dispatch:
   push:
     paths: ['kauppa/**', '.github/workflows/kauppa.yml']
 
@@ -65,7 +66,9 @@ jobs:
         if: always()
         with: { name: android-kuvat, path: kauppa/laite/ }
 
+  # Vain käsin käynnistettynä: GitHubin Mac-koneista on pulaa, ja jonoon jäänyt työ näkyy virheenä.
   ios:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-26
     timeout-minutes: 45
     steps:
