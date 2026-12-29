@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler d1 migrations apply mauno-db --local && wrangler dev --port 8797",
-    "test": "node --test --test-force-exit testit.test.js",
+    "test": "node --test --test-force-exit push.test.js testit.test.js",
     "julkaise": "node julkaise.mjs"
   },
   "devDependencies": { "wrangler": "^4.177.0" }

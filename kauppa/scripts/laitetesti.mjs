@@ -56,4 +56,13 @@ await p.waitForSelector('[data-go=home]', { timeout: 5000 }).then(() => p.click(
 await d.shell('input keyevent 3'); await wait(3000); await shot('11-widget-annettu'); assert.ok(await find(/text="✅ Kaikki ruoat annettu tänään"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/), 'widget päivittyi'); console.log('widget kirjasi aterian ja päivittyi');
 // Kutsulinkki avaa liittymisen
 await d.shell(`am start -W -a android.intent.action.VIEW -d com.maunoapp.koira://k/abcdefghijklmnopqrstuv`); await wait(2000); assert.equal(await p.textContent('#modalTitle'), 'Liity perheeseen'); console.log('kutsulinkki avaa liittymisen');
+// Perheen ilmoitus sovelluksen ollessa kiinni: huomisen muistutus pois, ilmoitus näkyviin
+await p.click('#mNo').catch(() => {}); const day = await p.evaluate(() => { const L = window.Logic; return { d: L.ymd(L.at(Date.now(), 1, 12, 0)), today: L.ymd(Date.now()) }; });
+await d.shell('input keyevent 3'); await wait(1000); await d.shell(`am kill ${PKG}`);
+const alarms0 = (String(await d.shell('dumpsys alarm')).match(/TimedNotificationPublisher/g) || []).length;
+const news = (dd, slot, type) => d.shell(`am broadcast -n ${PKG}/.TestNews --es type ${type} --es day ${dd} --es slot ${slot} --es at ${Date.now()} --es g 85 --es name Annika`);
+await news(day.today, 0, 'undo'); await news(day.d, 0, 'feed'); await wait(3000);
+const nd = String(await d.shell('dumpsys notification --noredact')); assert.ok(nd.includes('Annika antoi aamuruoan klo'), 'perheen ilmoitus näkyy'); assert.ok(nd.includes('Annika perui kirjauksen: aamuruoan'));
+const alarms1 = (String(await d.shell('dumpsys alarm')).match(/TimedNotificationPublisher/g) || []).length; console.log('muistutuksia ennen ja jälkeen', alarms0, alarms1); assert.ok(alarms1 < alarms0, 'annetun aterian muistutus peruttiin');
+await shot('12-perhe'); assert.ok(await find(/text="Aamuruoka annettu"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/), 'widget päivittyi perheen kirjauksesta'); console.log('perheen ilmoitus toimii sovelluksen ollessa kiinni');
 await d.close();

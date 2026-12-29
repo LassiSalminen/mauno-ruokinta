@@ -1,6 +1,7 @@
 /* Mauno – perhejaon palvelin (Cloudflare Workers + D1).
    Perheen tiedot ovat avain–arvo-pareja, joilla on versionumero. Muutos hyväksytään vain, jos lähettäjä on nähnyt
    nykyisen version. Aterian avain on f:<päivä>:<ateria>, joten kaksi puhelinta ei voi kirjata samaa ateriaa kahdesti. */
+import { notify, events } from './push.js';
 import tietosuoja from '../../tietosuoja.html';
 const DAY = 864e5, INVITE_MS = 7 * DAY, KEEP_FEEDS = 400 * DAY, KEEP_FAMILY = 730 * DAY;
 const KEY = /^(dog|food|meals|stock|warn|f:[\w:-]{1,40})$/, MAX_BODY = 256 * 1024, MAX_ITEMS = 500, MAX_JSON = 2000, MAX_MEMBERS = 20;
@@ -43,24 +44,28 @@ const API = {
     await db.prepare('INSERT INTO invites (code, family, expires) VALUES (?, ?, ?)').bind(await sha(code), me.family, Date.now() + INVITE_MS).run();
     return json({ code });
   },
-  async sync(db, b, me) {
+  async sync(db, b, me, env, ctx) {
     const since = Number.isSafeInteger(b.since) && b.since >= 0 ? b.since : 0, push = Array.isArray(b.push) ? b.push : [];
     if (push.length > MAX_ITEMS) return fail(413, 'liikaa');
     for (const x of push) if (!x || !KEY.test(x.key) || !Number.isSafeInteger(x.base) || !(x.json === null || (typeof x.json === 'string' && x.json.length <= MAX_JSON && isJson(x.json)))) return fail(400, 'tieto');
     const now = Date.now(), rev = '(SELECT rev FROM families WHERE id = ?1)', st = [db.prepare('UPDATE families SET rev = rev + ?2, seen = ?3 WHERE id = ?1').bind(me.family, push.length ? 1 : 0, now)];
     // Hyväksytään, kun tietoa ei ole, lähettäjä on nähnyt nykyisen version tai poistettu kirjaus tehdään uudestaan.
     // `by` on kirjauksen tekijä: pelkkä muokkaus ei vaihda sitä.
+    st.push(db.prepare("SELECT key, json FROM items WHERE family = ? AND key LIKE 'f:%' AND key IN (SELECT value FROM json_each(?))").bind(me.family, JSON.stringify(push.map(x => x.key))));
     for (const x of push) st.push(db.prepare(`INSERT INTO items (family, key, json, rev, by, at) VALUES (?1, ?2, ?3, ${rev}, ?4, ?5)
       ON CONFLICT (family, key) DO UPDATE SET by = CASE WHEN items.json IS NULL THEN excluded.by ELSE items.by END, json = excluded.json, rev = excluded.rev, at = excluded.at
       WHERE items.rev = ?6 OR (items.json IS NULL AND excluded.json IS NOT NULL)`).bind(me.family, x.key, x.json, me.id, now, x.base));
     st.push(changes(db, me.family, since, push.map(x => x.key)), db.prepare('SELECT id, name, gone FROM members WHERE family = ?').bind(me.family), db.prepare('SELECT rev FROM families WHERE id = ?').bind(me.family));
     const r = await db.batch(st), [items, members, fam] = r.slice(-3);
+    if (push.length) ctx.waitUntil(notify(env, me, events(push, r.slice(2, 2 + push.length), r[1].results, now)).catch(e => console.error(e)));
     return json({ rev: fam.results[0].rev, items: items.results, members: members.results });
   },
+  /** Puhelimen laitetunnus ilmoituksia varten. */
+  async push(db, b, me) { const t = typeof b.token === 'string' && b.token.length < 1000 ? b.token : null; await db.prepare('UPDATE members SET push = ? WHERE id = ?').bind(t, me.id).run(); return json({ ok: true }); },
   /** Poistuminen, tai kadonneen puhelimen poistaminen perheestä. Kun viimeinen lähtee, kaikki poistuu palvelimelta. */
   async poistu(db, b, me) {
     const id = typeof b.id === 'string' ? b.id : me.id;
-    await db.prepare("UPDATE members SET gone = 1, token = 'x' || id WHERE id = ? AND family = ?").bind(id, me.family).run();
+    await db.prepare("UPDATE members SET gone = 1, push = NULL, token = 'x' || id WHERE id = ? AND family = ?").bind(id, me.family).run();
     const left = await db.prepare('SELECT 1 FROM members WHERE family = ? AND gone = 0').bind(me.family).first();
     if (!left) await db.batch(wipe(db, me.family));
     return json({ ok: true });
@@ -74,7 +79,7 @@ const page = (title, body, script = '') => new Response(`<!DOCTYPE html><html la
   { headers: { 'content-type': 'text/html; charset=utf-8', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY' } });
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url), inv = /^\/k\/([\w-]{16,64})$/.exec(url.pathname);
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
     if (req.method === 'GET') {
@@ -91,8 +96,8 @@ export default {
     const token = /^Bearer ([\w-]{20,100})$/.exec(req.headers.get('authorization') || '')?.[1], open = name === 'perhe' || name === 'liity';
     if (env.RAJA && !(await env.RAJA.limit({ key: open ? `ip:${req.headers.get('cf-connecting-ip')}` : `t:${token}` })).success) return fail(429, 'hitaammin');
     let me = null;
-    if (!open) { me = token && await env.DB.prepare('SELECT id, family FROM members WHERE token = ? AND gone = 0').bind(await sha(token)).first(); if (!me) return fail(401, 'ei-perhetta'); }
-    try { return await fn(env.DB, body, me); } catch (e) { console.error(e); return fail(500, 'virhe'); }
+    if (!open) { me = token && await env.DB.prepare('SELECT id, family, name FROM members WHERE token = ? AND gone = 0').bind(await sha(token)).first(); if (!me) return fail(401, 'ei-perhetta'); }
+    try { return await fn(env.DB, body, me, env, ctx); } catch (e) { console.error(e); return fail(500, 'virhe'); }
   },
   /** Siivous joka yö: vanhat kutsut, yli 400 päivän kirjaukset ja kaksi vuotta käyttämättä olleet perheet. */
   async scheduled(_, env) {

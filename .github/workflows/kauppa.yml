@@ -23,6 +23,11 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm ci --prefix palvelin
       - run: npm test
+      - run: |
+          (npm run dev > /tmp/dev.log 2>&1 &)
+          for i in $(seq 40); do curl -s -o /dev/null http://127.0.0.1:8797/ && break; sleep 1; done
+          npm test
+        working-directory: kauppa/palvelin
 
   android:
     runs-on: ubuntu-latest

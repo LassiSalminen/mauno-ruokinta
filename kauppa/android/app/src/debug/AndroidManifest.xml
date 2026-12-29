@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Vain testiversiossa: laitetesti jäljittelee perheen ilmoitusta ilman Firebasea. Vaatii adb:n oikeudet. -->
+        <receiver android:name=".TestNews" android:exported="true" android:permission="android.permission.DUMP" />
+    </application>
+</manifest>

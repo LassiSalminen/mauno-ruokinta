@@ -22,6 +22,12 @@ async function updateWidget() {
   if (data) await Prefs.set({ key: 'widget', value: data }); else await Prefs.remove({ key: 'widget' });
   await Widget.refresh(data ? { data } : {});
 }
+/** Kertoo palvelimelle, mihin puhelimeen perheen ilmoitukset lähetetään. Tunnus voi vaihtua, joten tarkistetaan joka käynnistyksellä. */
+async function sharePush() {
+  if (!Widget || !S.fam || cap.getPlatform() !== 'android') return;
+  const fam = S.fam, { token } = await Widget.pushToken(); if (!token || token === fam.push) return;
+  await call('push', { token }, fam.token); if (S.fam?.token === fam.token) { S.fam.push = token; persist(); }
+}
 
 const EMPTY = { dog: { name: '', kg: null, age: 'aikuinen', active: false, photo: '' }, food: { type: 'kuiva', name: '', kcal100: null, dl: null },
   meals: L.MEAL_TIMES[2].map(time => ({ time, g: 0 })), stock: null, warnDays: 7, remind: true, thaw: true, feeds: [], fam: null, used: null, ready: false };
@@ -78,7 +84,7 @@ async function run() {
       if (before !== JSON.stringify(S)) persist();
       if (first && S.ready) { render(); toast('Olet perheessä. Näet nyt samat ruokinnat.'); } else if (before !== JSON.stringify(S) || was) refresh();
       for (const f of lost) if (f.slot != null && f.by !== S.fam.me) toast(`${who(f.by)} oli jo antanut: ${L.mealName(S, f.slot).toLowerCase()} klo ${hm(f.t)}`);
-      if (!S.ready || !Sync.diff(S).length) return true;
+      if (!S.ready || !Sync.diff(S).length) { sharePush().catch(console.warn); return true; }
     }
   } catch (e) {
     if (e.code === 'ei-perhetta' && S.fam?.token === token) { S.fam = null; if (!S.ready) S = clone(EMPTY); persist(); render(); toast('Et ole enää perheessä. Tiedot jäivät tähän puhelimeen.'); return false; }
@@ -276,7 +282,7 @@ function settings() {
     ${famCard()}
     ${Widget ? `<section class="card"><h2>Kotinäyttö</h2><p class="note">${cap.getPlatform() === 'ios' ? 'Näet widgetistä suoraan, onko koira syönyt. Paina kotinäyttöä tai lukitusnäyttöä pitkään, valitse muokkaus ja etsi Mauno.</p>' : 'Näet widgetistä suoraan, onko koira syönyt.</p><button class="line" data-act="widget">Lisää widget</button>'}</section>` : ''}
     <section class="card"><h2>Tietosi</h2><p class="note">${S.fam ? 'Tiedot ovat perheenne puhelimissa ja palvelimella EU:ssa. Kun viimeinen poistuu perheestä, ne poistetaan palvelimelta.' : 'Tiedot ovat vain tässä puhelimessa. Sovellus ei lähetä niitä minnekään.'}</p><button class="line danger" id="wipe">Poista kaikki tiedot</button></section>
-    <p class="note" style="text-align:center">Mauno 0.4.0</p>`;
+    <p class="note" style="text-align:center">Mauno 0.5.0</p>`;
   bind(settings, () => { $('ok').disabled = !readyAll(); });
   $('ok').onclick = async () => { $('ok').disabled = true; await commit(); toast('Tallennettu'); };
   $('pick').onclick = () => $('file').click();
