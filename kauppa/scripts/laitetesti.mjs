@@ -70,4 +70,21 @@ await news(day.today, 0, 'undo'); await news(day.d, 0, 'feed'); await wait(3000)
 const nd = String(await d.shell('dumpsys notification --noredact')); assert.ok(nd.includes('Annika antoi aamuruoan klo'), 'perheen ilmoitus näkyy'); assert.ok(nd.includes('Annika perui kirjauksen: aamuruoan'));
 const alarms1 = (String(await d.shell('dumpsys alarm')).match(/TimedNotificationPublisher/g) || []).length; console.log('muistutuksia ennen ja jälkeen', alarms0, alarms1); assert.ok(alarms1 < alarms0, 'annetun aterian muistutus peruttiin');
 await shot('12-perhe'); assert.ok(await find(/text="Aamuruoka annettu"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/), 'widget päivittyi perheen kirjauksesta'); console.log('perheen ilmoitus toimii sovelluksen ollessa kiinni');
+// Oikea perhe oikealla palvelimella ja oikea push Firebasen läpi. Testiperhe poistetaan lopuksi.
+const API = 'https://mauno.tahto.supply', call = async (n, b, t) => { const r = await fetch(`${API}/api/${n}`, { method: 'POST', headers: t ? { authorization: `Bearer ${t}` } : {}, body: JSON.stringify(b ?? {}) }); if (!r.ok) throw new Error(`${n} ${r.status} ${await r.text()}`); return r.json(); };
+const up = await fetch(`${API}/tietosuoja`).then(r => r.status, e => String(e)); console.log('palvelin', up);
+if (up !== 200) console.log('OHITETTU: palvelin ei ole päällä, joten oikeaa pushia ei testattu');
+else {
+  p = await open(); p.setDefaultTimeout(30000); await p.click('#mNo', { timeout: 3000 }).catch(() => {}); await p.click('[data-go=settings]', { timeout: 5000 }).catch(() => {});
+  await p.click('[data-act=invite]'); await p.fill('[name=me]', 'Puhelin'); await p.click('#modalForm .pri'); await p.waitForFunction(() => document.querySelector('#modalTitle')?.textContent === 'Kutsu on valmis');
+  const mine = await p.evaluate(async () => JSON.parse((await window.Capacitor.Plugins.Preferences.get({ key: 'mauno-v1' })).value).fam.token); let b;
+  try {
+    for (let i = 0; i < 30; i++) { const f = await p.evaluate(async () => JSON.parse((await window.Capacitor.Plugins.Preferences.get({ key: 'mauno-v1' })).value).fam); if (f.push) break; await wait(1000); }
+    const { code } = await call('kutsu', {}, mine); b = await call('liity', { code, name: 'Testaaja' }); const st = await call('sync', { since: 0 }, b.token); assert.ok(st.items.some(i => i.key === 'dog'), 'koira kulki palvelimen kautta');
+    await d.shell('input keyevent 3'); await wait(2000); await d.shell(`am kill ${PKG}`);
+    const now = Date.now(), t1 = now, id = `f:testi${now}`; await call('sync', { since: st.rev, push: [{ key: id, base: 0, json: JSON.stringify({ id: id.slice(2), c: now, t: now, day: day.today, slot: null, g: 7 }) }] }, b.token);
+    let ok = false; while (!ok && Date.now() - t1 < 90000) { await wait(1000); ok = String(await d.shell('dumpsys notification --noredact')).includes('Testaaja antoi lisäannoksen 7 g'); }
+    console.log('oikea push', ok ? `perillä ${Math.round((Date.now() - t1) / 1000)} s` : 'EI TULLUT'); await shot('13-oikea-push'); assert.ok(ok, 'oikea push saapui');
+  } finally { if (b) await call('poistu', {}, b.token).catch(e => console.log(e.message)); await call('poistu', {}, mine).catch(e => console.log(e.message)); console.log('testiperhe poistettu'); }
+}
 await d.close();
