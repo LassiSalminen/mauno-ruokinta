@@ -15,3 +15,7 @@ test('ilmoitus vain uusista ja perutuista, ei muokkauksista, hylätyistä eikä 
   assert.equal(events([x('f:9', JSON.stringify({ t: now, slot: null, day: 'd', g: 50, cups: 0.5 }))], [ok], [], now)[0].cups, '0.5'); assert.equal('cups' in e[0], false);
   const m = events([x('kissa1/f:1', f()), x('kissa1/dog', '{}'), x('f:1', f())], [ok, ok, ok], [], now); assert.deepEqual(m.map(v => v.pet), ['kissa1', '0']);
 });
+test('hoidon merkinnästä kerrotaan kerran, eikä lääkkeen nimeä lähetetä', () => {
+  const now = 1e12, ok = { meta: { changes: 1 } }, c = (last, o) => JSON.stringify({ id: 'aaaa', kind: 'laake', name: 'Salainen', time: '09:00', ...(last && { last: { t: last } }), ...o }), e = (json, was) => events([{ key: 'kissa1/c:aaaa', json }], [ok], was ? [{ key: 'kissa1/c:aaaa', json: was }] : [], now);
+  assert.deepEqual(e(c(now), c()), [{ type: 'care', pet: 'kissa1', id: 'aaaa', kind: 'laake', time: '09:00', at: String(now) }]); assert.equal(e(c(now, { time: '10:00' }), c(now)).length, 0); assert.equal(e(c()).length, 0); assert.equal(e(null, c(now)).length, 0); assert.equal(e(c(now - 9e7), c()).length, 0);
+});

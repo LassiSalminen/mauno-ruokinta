@@ -153,35 +153,47 @@
   /** Kotinäytön widgetin tiedot: vain tämän päivän ateriat. `who` antaa kirjaajan nimen. */
   function widget(S, now, who = () => '') {
     const day = ymd(now);
-    return { day, pets: S.pets.map(s => { const done = {};
+    return { day, ...(!wants(S, 'news') && { news: false }), pets: S.pets.map(s => { const done = {};
       s.meals.forEach((_, i) => { const f = doneFeed(s, day, i); if (!f) return; const d = new Date(f.t), w = who(f); done[i] = `${pad(d.getHours())}.${pad(d.getMinutes())}${w ? ` ${w}` : ''}`; });
       return { id: s.id, dog: s.dog.name, kind: isCat(s.dog) ? 'kissa' : 'koira', meals: s.meals.map((m, i) => ({ name: mealName(s, i), time: m.time.replace(':', '.') })), done }; }) };
   }
+  /** Tämän puhelimen valinnat: ruoka-ajat, antamatta jäänyt ateria, hoito, ruoan loppuminen ja perheen kirjaukset.
+   *  `S.remind` koskee ruoka-aikoja, muut ovat kohdassa `S.off`. Lapsen puhelin saa aluksi vain ruoka-ajat ja kirjaukset. */
+  const KINDS = ['meal', 'late', 'care', 'stock', 'news'], LATE_MIN = 60;
+  const wants = (S, k) => k === 'meal' ? !!S.remind : S.off ? !S.off[k] : k === 'news' || (!!S.remind && !S.fam?.child);
+  /** Kun yhtä vaihdetaan, muut jäävät niin kuin ne olivat. */
+  const setWant = (S, k, on) => { S.off = Object.fromEntries(KINDS.slice(1).map(x => [x, !(x === k ? on : wants(S, x))])); if (k === 'meal') S.remind = on; };
+  const lateId = (t, i, pet) => notifId(t + LATE_MIN * 6e4, 'l' + i, pet);
   const list = a => a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} ja ${a.at(-1)}`;
   /** Tulevat puhelimen ilmoitukset. Jo annetuista aterioista ei muistuteta. Kun lemmikkejä on paljon, lähimmät mahtuvat mukaan. */
   function notifications(S, now) {
-    if (!S.remind) return [];
-    const out = [], low = [], care = [];
+    const out = [], late = [], low = [], care = [];
     for (const s of S.pets) {
       const add = (to, t, kind, body, extra, title = s.dog.name) => { if (t > now) to.push({ id: notifId(t, kind, s.id), at: t, title, body, ...(extra && { extra }) }); };
       for (let d = 0; d < 14; d++) {
         const day = ymd(at(now, d, 12, 0));
         s.meals.forEach((m, i) => { const g = mealG(m, day); if (doneFeed(s, day, i) || !g) return; const [h, mm] = m.time.split(':').map(Number);
-          add(out, at(now, d, h, mm), i, `${TYPES[s.food.type].ic} ${mealName(s, i)}: ${m.cups ? cupTxt(m.cups) : `${g} g`}`, { day, slot: i, pet: s.id }); });
-        if (s.food.type === 'raaka' && s.thaw) add(out, at(now, d, THAW_HOUR, 0), 5, `🧊 Ota huomisen ruoka sulamaan: ${dayG(s)} g`);
+          const extra = { day, slot: i, pet: s.id };
+          if (wants(S, 'late') && d < 7) add(late, at(now, d, h, mm) + LATE_MIN * 6e4, 'l' + i, `❓ Onko ${mealName(s, i).toLowerCase()} annettu? Sitä ei ole vielä kirjattu.`, extra);
+          if (wants(S, 'meal')) add(out, at(now, d, h, mm), i, `${TYPES[s.food.type].ic} ${mealName(s, i)}: ${m.cups ? cupTxt(m.cups) : `${g} g`}`, extra); });
+        if (wants(S, 'meal') && s.food.type === 'raaka' && s.thaw) add(out, at(now, d, THAW_HOUR, 0), 5, `🧊 Ota huomisen ruoka sulamaan: ${dayG(s)} g`);
       }
-      for (const c of s.care || []) if (c.next) {
+      if (wants(S, 'care')) for (const c of s.care || []) if (c.next) {
         // Myöhässä olevasta muistutetaan kolmena päivänä, päivittäisestä kahden viikon ajan eteenpäin.
         const first = c.next > ymd(now) ? noon(c.next) : now, [h, m] = c.time.split(':').map(Number);
         for (let d = 0; d < (c.every === '1d' ? 14 : 3); d++) add(care, at(first, d, h, m), 'c' + c.id, `${CARE[c.kind].ic} ${careName(c)}${S.fam ? '. Katso ensin, onko joku jo merkinnyt sen.' : ''}`);
       }
-      const st = bagOwner(s, S.pets) === s && stock(s, now, S.pets);
-      if (st && st.days != null && !st.low) add(low, at(now, st.days - s.warnDays + 1, STOCK_HOUR, 0), 6, `🛒 Ruoka loppuu pian. Jäljellä noin ${s.warnDays - 1} päivää.`, null, list(eaters(s, S.pets).map(p => p.dog.name)));
+      const st = wants(S, 'stock') && bagOwner(s, S.pets) === s && stock(s, now, S.pets), eats = () => list(eaters(s, S.pets).map(p => p.dog.name));
+      if (st && st.days != null && !st.low) add(low, at(now, st.days - s.warnDays + 1, STOCK_HOUR, 0), 6, `🛒 Ruoka loppuu pian. Jäljellä noin ${s.warnDays - 1} päivää.`, null, eats());
+      // Toinen muistutus, kun kauppaan on jo kiire
+      if (st && st.days > 2) add(low, at(now, st.days - 2, STOCK_HOUR, 0), 7, '🛒 Ruokaa on enää noin 2 päiväksi.', null, eats());
     }
     const by = (a, b) => a.at - b.at, few = low.sort(by).slice(0, 10).concat(care.sort(by).slice(0, 20));
-    return out.sort(by).slice(0, MAX_NOTIF - few.length).concat(few).sort(by);
+    // Ruoka-ajat menevät antamatta jääneiden edelle, mutta lähimmät 8 kysymystä mahtuvat aina.
+    const room = MAX_NOTIF - few.length, meals = out.sort(by).slice(0, room - Math.min(8, late.length));
+    return meals.concat(late.sort(by).slice(0, room - meals.length), few).sort(by);
   }
 
-  const api = { CUPS, isCup, isEst, cupsG, cupsDay, cupTxt, cupPortion, portion, givenCups, settle, CARE, EVERY, careNext, careName, careDone, careToday, careId, newPet, migrate, sortPets, bagOwner, eaters, foodFrom, findFoods, byEan, removePet, isCat, maxKg, list, DAY, MEAL_TIMES, MEAL_NAMES, TYPES, ymd, at, num, kcal100, guideG, suggestDayG, splitDay, dayG, mealName, feedsOf, mealG, rebalance, firstDay, givenG, doneFeed, stock, prune, notifId, feedFromNotif, widget, notifications };
+  const api = { KINDS, LATE_MIN, wants, setWant, lateId, CUPS, isCup, isEst, cupsG, cupsDay, cupTxt, cupPortion, portion, givenCups, settle, CARE, EVERY, careNext, careName, careDone, careToday, careId, newPet, migrate, sortPets, bagOwner, eaters, foodFrom, findFoods, byEan, removePet, isCat, maxKg, list, DAY, MEAL_TIMES, MEAL_NAMES, TYPES, ymd, at, num, kcal100, guideG, suggestDayG, splitDay, dayG, mealName, feedsOf, mealG, rebalance, firstDay, givenG, doneFeed, stock, prune, notifId, feedFromNotif, widget, notifications };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Logic = api;
 })(typeof self !== 'undefined' ? self : this);

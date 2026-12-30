@@ -60,7 +60,7 @@ const API = {
     const now = Date.now(), rev = '(SELECT rev FROM families WHERE id = ?1)', st = [db.prepare('UPDATE families SET rev = rev + ?2, seen = ?3 WHERE id = ?1').bind(me.family, push.length ? 1 : 0, now)];
     // Hyväksytään, kun tietoa ei ole, lähettäjä on nähnyt nykyisen version tai poistettu kirjaus tehdään uudestaan.
     // `by` on kirjauksen tekijä: pelkkä muokkaus ei vaihda sitä.
-    st.push(db.prepare("SELECT key, json FROM items WHERE family = ? AND (key LIKE 'f:%' OR key LIKE '%/f:%') AND key IN (SELECT value FROM json_each(?))").bind(me.family, JSON.stringify(push.map(x => x.key))));
+    st.push(db.prepare("SELECT key, json FROM items WHERE family = ? AND key IN (SELECT value FROM json_each(?))").bind(me.family, JSON.stringify(push.map(x => x.key))));
     for (const x of push) st.push(db.prepare(`INSERT INTO items (family, key, json, rev, by, at) VALUES (?1, ?2, ?3, ${rev}, ?4, ?5)
       ON CONFLICT (family, key) DO UPDATE SET by = CASE WHEN items.json IS NULL THEN excluded.by ELSE items.by END, json = excluded.json, rev = excluded.rev, at = excluded.at
       WHERE (items.rev = ?6 AND (?7 = 0 OR items.by = ?4 OR items.json IS NULL)) OR (items.json IS NULL AND excluded.json IS NOT NULL AND (items.key LIKE 'f:%' OR items.key LIKE '%/f:%'))`).bind(me.family, x.key, x.json, me.id, now, x.base, me.child));

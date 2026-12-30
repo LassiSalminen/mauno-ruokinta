@@ -133,3 +133,11 @@ test('ruokaa ei löydy: päivän määrä tulee pussin ohjeesta', async ({ page 
   await expect(page.locator('main')).toContainText('0 / 181 g'); await page.reload(); await page.click('[data-go=settings]'); await expect(page.locator('[name=guide]')).toHaveValue('181'); await page.fill('[name=guide]', '200'); await expect(page.locator('[name=dayG]')).toHaveValue('200');
   await page.fill('[name=kg]', '14'); await expect(page.locator('[name=dayG]')).toHaveValue('200'); await page.fill('[name=kg]', '12,5'); await page.click('#foodX'); await expect(page.locator('[name=guide]')).toHaveCount(0); await page.fill('[name=q]', 'jahti energia'); await page.click('[data-food]'); await expect(page.locator('[name=guide]')).toHaveCount(0); await expect(page.locator('[name=dayG]')).toHaveValue('200'); await page.click('#ok'); await expect(page.locator('main')).toContainText('0 / 200 g');
 });
+
+test('muistutukset valitaan puhelimittain', async ({ page }) => {
+  await page.goto('./'); await page.fill('[name=name]', 'Musti'); await page.fill('[name=kg]', '12,5'); for (let i = 0; i < 3; i++) await page.click('#next'); await page.click('[data-go=settings]');
+  await expect(page.locator('[data-notif]')).toHaveCount(4); for (const k of ['meal', 'late', 'care', 'stock']) await expect(page.locator(`[data-notif=${k}]`)).toBeChecked(); await expect(page.locator('[name=remind]')).toHaveCount(0);
+  await page.uncheck('[data-notif=late]'); await page.uncheck('[data-notif=meal]'); await page.fill('[name=kg]', '13'); await page.click('#ok'); await page.reload(); await page.click('[data-go=settings]');
+  await expect(page.locator('[data-notif=meal]')).not.toBeChecked(); await expect(page.locator('[data-notif=late]')).not.toBeChecked(); await expect(page.locator('[data-notif=care]')).toBeChecked(); await page.locator('#notifs').screenshot({ path: 'kuvat/30-muistutukset.png' });
+  await page.setViewportSize({ width: 320, height: 640 }); expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
