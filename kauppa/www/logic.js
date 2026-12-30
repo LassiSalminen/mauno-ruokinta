@@ -1,4 +1,4 @@
-/* Mauno – laskenta. Puhtaita funktioita: tila `s` ja ajanhetki `now` parametreina.
+/* Mauno – laskenta. Puhtaita funktioita. `s` on yksi lemmikki, `S` koko tila ({pets, remind, fam, …}) ja `now` ajanhetki.
  * Sama tiedosto toimii selaimessa (window.Logic) ja Node-testeissä (require). */
 (function (root) {
   'use strict';
@@ -19,12 +19,26 @@
   const at = (now, offset, hh, mm) => { const d = new Date(now); d.setDate(d.getDate() + offset); d.setHours(hh, mm, 0, 0); return d.getTime(); };
   const num = v => { const x = parseFloat(String(v ?? '').replace(',', '.')); return Number.isFinite(x) ? x : null; };
 
+  const isCat = dog => dog.kind === 'kissa', maxKg = dog => isCat(dog) ? 20 : 120;
+  const newPet = () => ({ id: '', dog: { kind: 'koira', name: '', kg: null, age: 'aikuinen', active: false, photo: '' }, food: { type: 'kuiva', name: '', kcal100: null, dl: null },
+    meals: MEAL_TIMES[2].map(time => ({ time, g: 0 })), stock: null, used: null, feeds: [], warnDays: 7, thaw: true, start: null });
+  /** Ennen versiota 0.8.0 tilassa oli yksi koira. Siitä tulee lemmikki '0', jonka tiedot kulkevat perheessä entisillä avaimilla. */
+  function migrate(d) {
+    if (d.pets || !d.dog) return d;
+    const { dog, food, meals, stock, used, feeds, warnDays, thaw, start, bagKg, ...S } = d, def = newPet();
+    return { ...S, pets: d.ready ? [{ ...def, id: '0', dog, food, meals, stock: stock ?? null, used: used ?? null, feeds: feeds || [], warnDays: warnDays ?? 7, thaw: thaw ?? true, start: start ?? null, ...(bagKg && { bagKg }) }] : [] };
+  }
+  const sortPets = pets => pets.sort((a, b) => (a.dog.o || 0) - (b.dog.o || 0) || (a.id < b.id ? -1 : 1));
+  /** Yhteinen pakkaus: `dog.bag` kertoo, kenen ruokavarastosta lemmikki syö. */
+  const bagOwner = (s, pets) => s.dog.bag && pets.find(p => p.id === s.dog.bag && !p.dog.bag) || s;
+  const eaters = (s, pets) => { const o = bagOwner(s, pets); return pets.filter(p => bagOwner(p, pets) === o); };
+
   const kcal100 = food => food.kcal100 || TYPES[food.type].kcal;
-  /** Aikuisen koiran energiantarpeen arvio: kerroin × kg^0,75 (FEDIAF: 95 vähän, 110 kohtalaisesti liikkuva).
-   *  Pennuille kaava ei sovi, joten niille ei ehdoteta määrää. */
+  /** Aikuisen energiantarpeen arvio (FEDIAF). Koira: kerroin × kg^0,75 (95 vähän, 110 kohtalaisesti liikkuva).
+   *  Kissa: kerroin × kg^0,67 (75 leikattu tai sisäkissa, 100 aktiivinen). Pennuille kaava ei sovi, joten niille ei ehdoteta määrää. */
   function suggestDayG(dog, food) {
     if (dog.age === 'pentu' || !(dog.kg > 0)) return null;
-    const kcal = (dog.active ? 110 : 95) * Math.pow(dog.kg, 0.75);
+    const kcal = isCat(dog) ? (dog.active ? 100 : 75) * Math.pow(dog.kg, 0.67) : (dog.active ? 110 : 95) * Math.pow(dog.kg, 0.75);
     return Math.max(5, Math.round(kcal / kcal100(food) * 100 / 5) * 5);
   }
   /** Jakaa päivän grammat tasan aterioille; pyöristysero menee viimeiselle. */
@@ -52,55 +66,74 @@
   const firstDay = (s, now) => s.feeds.reduce((a, f) => f.day < a ? f.day : a, s.start || ymd(now));
 
   /** Ruokaa jäljellä: {g, days, end, low} tai null, jos määrää ei ole kerrottu. `c` = kirjaushetki. */
-  function stock(s, now) {
-    if (!s.stock) return null;
-    const g = Math.max(0, s.stock.g - (s.used?.t === s.stock.t ? s.used.g : 0) - s.feeds.filter(f => f.c > s.stock.t).reduce((a, f) => a + f.g, 0));
-    const d = dayG(s), days = d > 0 ? Math.floor(g / d) : null;
+  function stock(s, now, pets = [s]) {
+    const o = bagOwner(s, pets), all = eaters(s, pets), S0 = o.stock; if (!S0) return null;
+    const sum = f => all.reduce((a, p) => a + f(p), 0);
+    const g = Math.max(0, S0.g - sum(p => (p.used?.t === S0.t ? p.used.g : 0) + p.feeds.filter(f => f.c > S0.t).reduce((a, f) => a + f.g, 0)));
+    const d = sum(dayG), days = d > 0 ? Math.floor(g / d) : null;
     // Loppumispäivä on ensimmäinen päivä, jolle ruoka ei riitä. Se ei siirry, kun päivän ruoka kirjataan.
-    const day = ymd(now), left = s.meals.reduce((a, m, i) => a + (doneFeed(s, day, i) ? 0 : mealG(m, day)), 0);
-    return { g, days, end: days == null ? null : at(now, g < left ? 0 : 1 + Math.floor((g - left) / d), 12, 0), low: days != null && days < s.warnDays };
+    const day = ymd(now), left = sum(p => p.meals.reduce((a, m, i) => a + (doneFeed(p, day, i) ? 0 : mealG(m, day)), 0));
+    return { g, days, end: days == null ? null : at(now, g < left ? 0 : 1 + Math.floor((g - left) / d), 12, 0), low: days != null && days < o.warnDays };
   }
   /** Poistaa yli `keep` päivää vanhat kirjaukset niin, ettei jäljellä oleva ruokamäärä muutu. */
-  function prune(s, now, keep = 60) {
-    const lim = ymd(at(now, -keep, 12, 0)), old = s.feeds.filter(f => f.day < lim);
-    if (!old.length) return s;
-    // Varastoa ei muuteta, koska perhe jakaa sen: siivotut grammat muistetaan erikseen.
-    const cut = s.stock ? old.filter(f => f.c > s.stock.t).reduce((a, f) => a + f.g, 0) : 0, before = s.stock && s.used?.t === s.stock.t ? s.used.g : 0;
-    const out = { ...s, used: s.stock ? { t: s.stock.t, g: before + cut } : null, feeds: s.feeds.filter(f => f.day >= lim) };
-    if (s.fam) { const seen = { ...s.fam.seen }; for (const f of old) delete seen['f:' + f.id]; out.fam = { ...s.fam, seen }; }
-    return out;
+  function prune(S, now, keep = 60) {
+    const lim = ymd(at(now, -keep, 12, 0)); if (!S.pets.some(p => p.feeds.some(f => f.day < lim))) return S;
+    const seen = S.fam && { ...S.fam.seen };
+    const pets = S.pets.map(p => {
+      const old = p.feeds.filter(f => f.day < lim), st = bagOwner(p, S.pets).stock; if (!old.length) return p;
+      // Varastoa ei muuteta, koska perhe jakaa sen: siivotut grammat muistetaan erikseen.
+      const cut = st ? old.filter(f => f.c > st.t).reduce((a, f) => a + f.g, 0) : 0, before = st && p.used?.t === st.t ? p.used.g : 0;
+      if (seen) for (const f of old) delete seen[`${p.id === '0' ? '' : p.id + '/'}f:${f.id}`];
+      return { ...p, used: st ? { t: st.t, g: before + cut } : null, feeds: p.feeds.filter(f => f.day >= lim) };
+    });
+    return { ...S, pets, ...(seen && { fam: { ...S.fam, seen } }) };
+  }
+  /** Poistaa lemmikin. Jos muut syövät sen pakkauksesta, varasto siirtyy heistä ensimmäiselle. */
+  function removePet(S, id, now) {
+    const p = S.pets.find(x => x.id === id); if (!p) return S;
+    const pals = eaters(p, S.pets).filter(x => x.id !== id), st = stock(p, now, S.pets), own = bagOwner(p, S.pets) === p, heir = own && pals[0];
+    // Poistetun syömä ruoka pysyy syötynä, joten varasto lasketaan uudestaan tästä hetkestä.
+    const next = st && pals.length ? { g: st.g, t: now } : null, holder = heir ? heir.id : pals.length ? bagOwner(p, S.pets).id : null;
+    return { ...S, pets: S.pets.filter(x => x.id !== id).map(x => {
+      let y = x; if (heir && pals.includes(x)) { const { bag, ...dog } = x.dog; y = { ...x, dog: x === heir ? dog : { ...dog, bag: heir.id }, ...(x === heir && { warnDays: p.warnDays }) }; }
+      return x.id === holder && next ? { ...y, stock: next } : y; }) };
   }
   /** Pysyvä tunnus ajasta ja lajista: näkyvissä oleva vanha ilmoitus ei saa vaihtua toiseksi, kun uudet ajastetaan. */
-  const notifId = (t, kind) => Math.round(t / 6e4) * 8 + kind;
+  const notifId = (t, kind, pet = '0') => { let h = 0; for (const c of `${pet}|${Math.round(t / 6e4)}|${kind}`) h = (Math.imul(h, 31) + c.charCodeAt(0)) | 0; return h & 0x7fffffff; };
   /** Muistutuksen Annettu-napin kirjaus, tai null jos ateria on jo annettu tai sitä ei enää ole. */
   function feedFromNotif(s, extra, now) {
     const { day, slot } = extra || {}, m = s.meals[slot];
-    if (!s.ready || !m || !/^\d{4}-\d\d-\d\d$/.test(day) || day > ymd(now) || doneFeed(s, day, slot)) return null;
+    if (!m || !/^\d{4}-\d\d-\d\d$/.test(day) || day > ymd(now) || doneFeed(s, day, slot)) return null;
     const [y, mo, d] = day.split('-').map(Number), [h, mm] = m.time.split(':').map(Number);
     return { slot, g: mealG(m, day), day, t: day === ymd(now) ? now : new Date(y, mo - 1, d, h, mm).getTime() };
   }
   /** Kotinäytön widgetin tiedot: vain tämän päivän ateriat. `who` antaa kirjaajan nimen. */
-  function widget(s, now, who = () => '') {
-    const day = ymd(now), done = {};
-    s.meals.forEach((_, i) => { const f = doneFeed(s, day, i); if (!f) return; const d = new Date(f.t), w = who(f); done[i] = `${String(d.getHours()).padStart(2, '0')}.${String(d.getMinutes()).padStart(2, '0')}${w ? ` ${w}` : ''}`; });
-    return { dog: s.dog.name, day, meals: s.meals.map((m, i) => ({ name: mealName(s, i), time: m.time.replace(':', '.') })), done };
+  function widget(S, now, who = () => '') {
+    const day = ymd(now);
+    return { day, pets: S.pets.map(s => { const done = {};
+      s.meals.forEach((_, i) => { const f = doneFeed(s, day, i); if (!f) return; const d = new Date(f.t), w = who(f); done[i] = `${pad(d.getHours())}.${pad(d.getMinutes())}${w ? ` ${w}` : ''}`; });
+      return { id: s.id, dog: s.dog.name, kind: isCat(s.dog) ? 'kissa' : 'koira', meals: s.meals.map((m, i) => ({ name: mealName(s, i), time: m.time.replace(':', '.') })), done }; }) };
   }
-  /** Tulevat puhelimen ilmoitukset seuraaville päiville. Jo annetuista aterioista ei muistuteta. */
-  function notifications(s, now) {
-    if (!s.remind) return [];
-    const out = [], n = s.meals.length, add = (t, kind, body, extra) => { if (t > now) out.push({ id: notifId(t, kind), at: t, title: s.dog.name, body, ...(extra && { extra }) }); };
-    const thaw = s.food.type === 'raaka' && s.thaw, days = Math.min(14, Math.floor((MAX_NOTIF - 1) / (n + (thaw ? 1 : 0))));
-    for (let d = 0; d < days; d++) {
-      const day = ymd(at(now, d, 12, 0));
-      s.meals.forEach((m, i) => { const g = mealG(m, day); if (doneFeed(s, day, i) || !g) return; const [h, mm] = m.time.split(':').map(Number);
-        add(at(now, d, h, mm), i, `${TYPES[s.food.type].ic} ${mealName(s, i)}: ${g} g`, { day, slot: i }); });
-      if (thaw) add(at(now, d, THAW_HOUR, 0), 5, `🧊 Ota huomisen ruoka sulamaan: ${dayG(s)} g`);
+  const list = a => a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} ja ${a.at(-1)}`;
+  /** Tulevat puhelimen ilmoitukset. Jo annetuista aterioista ei muistuteta. Kun lemmikkejä on paljon, lähimmät mahtuvat mukaan. */
+  function notifications(S, now) {
+    if (!S.remind) return [];
+    const out = [], low = [];
+    for (const s of S.pets) {
+      const add = (to, t, kind, body, extra, title = s.dog.name) => { if (t > now) to.push({ id: notifId(t, kind, s.id), at: t, title, body, ...(extra && { extra }) }); };
+      for (let d = 0; d < 14; d++) {
+        const day = ymd(at(now, d, 12, 0));
+        s.meals.forEach((m, i) => { const g = mealG(m, day); if (doneFeed(s, day, i) || !g) return; const [h, mm] = m.time.split(':').map(Number);
+          add(out, at(now, d, h, mm), i, `${TYPES[s.food.type].ic} ${mealName(s, i)}: ${g} g`, { day, slot: i, pet: s.id }); });
+        if (s.food.type === 'raaka' && s.thaw) add(out, at(now, d, THAW_HOUR, 0), 5, `🧊 Ota huomisen ruoka sulamaan: ${dayG(s)} g`);
+      }
+      const st = bagOwner(s, S.pets) === s && stock(s, now, S.pets);
+      if (st && st.days != null && !st.low) add(low, at(now, st.days - s.warnDays + 1, STOCK_HOUR, 0), 6, `🛒 Ruoka loppuu pian. Jäljellä noin ${s.warnDays - 1} päivää.`, null, list(eaters(s, S.pets).map(p => p.dog.name)));
     }
-    const st = stock(s, now);
-    if (st && st.days != null && !st.low) add(at(now, st.days - s.warnDays + 1, STOCK_HOUR, 0), 6, `🛒 Ruoka loppuu pian. Jäljellä noin ${s.warnDays - 1} päivää.`);
-    return out.sort((a, b) => a.at - b.at);
+    const by = (a, b) => a.at - b.at, few = low.sort(by).slice(0, 10);
+    return out.sort(by).slice(0, MAX_NOTIF - few.length).concat(few).sort(by);
   }
 
-  const api = { DAY, MEAL_TIMES, MEAL_NAMES, TYPES, ymd, at, num, kcal100, suggestDayG, splitDay, dayG, mealName, feedsOf, mealG, rebalance, firstDay, givenG, doneFeed, stock, prune, notifId, feedFromNotif, widget, notifications };
+  const api = { newPet, migrate, sortPets, bagOwner, eaters, removePet, isCat, maxKg, list, DAY, MEAL_TIMES, MEAL_NAMES, TYPES, ymd, at, num, kcal100, suggestDayG, splitDay, dayG, mealName, feedsOf, mealG, rebalance, firstDay, givenG, doneFeed, stock, prune, notifId, feedFromNotif, widget, notifications };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Logic = api;
 })(typeof self !== 'undefined' ? self : this);

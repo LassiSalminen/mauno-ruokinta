@@ -27,3 +27,9 @@ test('huonot pyynnöt hylätään', async () => {
   const a = await call('perhe', { name: 'A' }); for (const p of [[{ key: 'paha', json: '1', base: 0 }], [{ key: 'dog', json: '{', base: 0 }], [{ key: 'dog', json: '"' + 'a'.repeat(3000) + '"', base: 0 }], [null]]) assert.equal((await call('sync', { push: p }, a.token)).s, 400);
   assert.equal((await fetch(`${U}/tietosuoja`)).status, 200); await call('poistu', {}, a.token);
 });
+test('usea lemmikki: omat avaimet, poistettu lemmikki ei palaa vanhalla versiolla, kirjaus voi palata', async () => {
+  const a = await call('perhe', { name: 'A' }); let r = await call('sync', { push: [x('dog', { name: 'M' }), x('kissa1/dog', { name: 'K' }), x('kissa1/f:2026-11-16:0', { g: 1 }), x('f:2026-11-16:0', { g: 2 })] }, a.token); assert.equal(r.items.length, 4);
+  const v = r.rev; r = await call('sync', { since: v, push: [x('kissa1/dog', null, v), x('kissa1/f:2026-11-16:0', null, v)] }, a.token); assert.equal(r.items.length, 2);
+  r = await call('sync', { since: r.rev, push: [x('kissa1/dog', { name: 'K' }, v), x('kissa1/f:2026-11-16:0', { g: 3 }, v)] }, a.token); assert.deepEqual(r.items.map(i => [i.key, i.json]).sort(), [['kissa1/dog', null], ['kissa1/f:2026-11-16:0', '{"g":3}']]);
+  for (const key of ['K/dog', 'a/b/dog', '../dog', 'kissa1/paha']) assert.equal((await call('sync', { push: [x(key, 1)] }, a.token)).s, 400); await call('poistu', {}, a.token);
+});

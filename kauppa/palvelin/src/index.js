@@ -1,10 +1,10 @@
 /* Mauno – perhejaon palvelin (Cloudflare Workers + D1).
    Perheen tiedot ovat avain–arvo-pareja, joilla on versionumero. Muutos hyväksytään vain, jos lähettäjä on nähnyt
-   nykyisen version. Aterian avain on f:<päivä>:<ateria>, joten kaksi puhelinta ei voi kirjata samaa ateriaa kahdesti. */
+   nykyisen version. Avaimen alussa voi olla lemmikin tunnus (<id>/dog). Aterian avain on f:<päivä>:<ateria>, joten kaksi puhelinta ei voi kirjata samaa ateriaa kahdesti. */
 import { notify, events } from './push.js';
 import tietosuoja from '../../tietosuoja.html';
 const DAY = 864e5, INVITE_MS = 7 * DAY, KEEP_FEEDS = 400 * DAY, KEEP_FAMILY = 730 * DAY;
-const KEY = /^(dog|food|meals|stock|warn|f:[\w:-]{1,40})$/, MAX_BODY = 256 * 1024, MAX_ITEMS = 500, MAX_JSON = 2000, MAX_MEMBERS = 20;
+const KEY = /^(?:[a-z0-9]{4,12}\/)?(dog|food|meals|stock|warn|f:[\w:-]{1,40})$/, MAX_BODY = 256 * 1024, MAX_ITEMS = 500, MAX_JSON = 2000, MAX_MEMBERS = 20;
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type', 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-max-age': '86400' };
 const json = (data, status = 200) => Response.json(data, { status, headers: { ...CORS, 'cache-control': 'no-store' } });
 const fail = (status, error) => json({ error }, status);
@@ -51,10 +51,10 @@ const API = {
     const now = Date.now(), rev = '(SELECT rev FROM families WHERE id = ?1)', st = [db.prepare('UPDATE families SET rev = rev + ?2, seen = ?3 WHERE id = ?1').bind(me.family, push.length ? 1 : 0, now)];
     // Hyväksytään, kun tietoa ei ole, lähettäjä on nähnyt nykyisen version tai poistettu kirjaus tehdään uudestaan.
     // `by` on kirjauksen tekijä: pelkkä muokkaus ei vaihda sitä.
-    st.push(db.prepare("SELECT key, json FROM items WHERE family = ? AND key LIKE 'f:%' AND key IN (SELECT value FROM json_each(?))").bind(me.family, JSON.stringify(push.map(x => x.key))));
+    st.push(db.prepare("SELECT key, json FROM items WHERE family = ? AND (key LIKE 'f:%' OR key LIKE '%/f:%') AND key IN (SELECT value FROM json_each(?))").bind(me.family, JSON.stringify(push.map(x => x.key))));
     for (const x of push) st.push(db.prepare(`INSERT INTO items (family, key, json, rev, by, at) VALUES (?1, ?2, ?3, ${rev}, ?4, ?5)
       ON CONFLICT (family, key) DO UPDATE SET by = CASE WHEN items.json IS NULL THEN excluded.by ELSE items.by END, json = excluded.json, rev = excluded.rev, at = excluded.at
-      WHERE items.rev = ?6 OR (items.json IS NULL AND excluded.json IS NOT NULL)`).bind(me.family, x.key, x.json, me.id, now, x.base));
+      WHERE items.rev = ?6 OR (items.json IS NULL AND excluded.json IS NOT NULL AND (items.key LIKE 'f:%' OR items.key LIKE '%/f:%'))`).bind(me.family, x.key, x.json, me.id, now, x.base));
     st.push(changes(db, me.family, since, push.map(x => x.key)), db.prepare('SELECT id, name, gone FROM members WHERE family = ?').bind(me.family), db.prepare('SELECT rev FROM families WHERE id = ?').bind(me.family));
     const r = await db.batch(st), [items, members, fam] = r.slice(-3);
     if (push.length) ctx.waitUntil(notify(env, me, events(push, r.slice(2, 2 + push.length), r[1].results, now)).catch(e => console.error(e)));
@@ -83,7 +83,7 @@ export default {
     const url = new URL(req.url), inv = /^\/k\/([\w-]{16,64})$/.exec(url.pathname);
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
     if (req.method === 'GET') {
-      if (inv) return page('Kutsu perheeseen – Mauno', `<h1>Sinut on kutsuttu perheeseen 🐾</h1><p>Näet Mauno-sovelluksesta, onko koira jo syönyt ja kuka ruoan antoi.</p><a class="b" href="com.maunoapp.koira://k/${inv[1]}">Avaa Mauno ja liity</a><p><b>Eikö mitään tapahtunut?</b> Asenna Mauno ensin sovelluskaupasta ja paina nappia sitten uudestaan. Kutsu toimii viikon ja yhdelle puhelimelle.</p>`);
+      if (inv) return page('Kutsu perheeseen – Mauno', `<h1>Sinut on kutsuttu perheeseen 🐾</h1><p>Näet Mauno-sovelluksesta, onko ruoka jo annettu ja kuka sen antoi.</p><a class="b" href="com.maunoapp.koira://k/${inv[1]}">Avaa Mauno ja liity</a><p><b>Eikö mitään tapahtunut?</b> Asenna Mauno ensin sovelluskaupasta ja paina nappia sitten uudestaan. Kutsu toimii viikon ja yhdelle puhelimelle.</p>`);
       if (url.pathname === '/tietosuoja') return new Response(tietosuoja, { headers: { 'content-type': 'text/html; charset=utf-8' } });
       return new Response('Mauno', { status: url.pathname === '/' ? 200 : 404 });
     }
@@ -102,7 +102,7 @@ export default {
   /** Siivous joka yö: vanhat kutsut, yli 400 päivän kirjaukset ja kaksi vuotta käyttämättä olleet perheet. */
   async scheduled(_, env) {
     const now = Date.now(), db = env.DB;
-    await db.batch([db.prepare('DELETE FROM invites WHERE expires < ?').bind(now), db.prepare("DELETE FROM items WHERE key LIKE 'f:%' AND at < ?").bind(now - KEEP_FEEDS)]);
+    await db.batch([db.prepare('DELETE FROM invites WHERE expires < ?').bind(now), db.prepare("DELETE FROM items WHERE (key LIKE 'f:%' OR key LIKE '%/f:%') AND at < ?").bind(now - KEEP_FEEDS)]);
     const old = await db.prepare('SELECT id FROM families WHERE seen < ? LIMIT 50').bind(now - KEEP_FAMILY).all();
     for (const f of old.results) await db.batch(wipe(db, f.id));
   },

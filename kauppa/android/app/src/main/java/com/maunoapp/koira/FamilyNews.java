@@ -17,6 +17,7 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 import java.util.Map;
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 /** Perheen uutinen toimii myös, kun sovellus on kiinni: muistutus pois, widget ajan tasalle ja ilmoitus näkyviin. */
@@ -35,31 +36,39 @@ final class FamilyNews {
             String raw = p.getString("widget", null);
             if (raw == null) return;
             JSONObject s = new JSONObject(raw);
+            String pid = d.get("pet") == null ? "0" : d.get("pet");
+            JSONArray pets = MealWidget.pets(s);
+            JSONObject pet = null;
+            for (int i = 0; i < pets.length(); i++) if (pid.equals(pets.getJSONObject(i).optString("id", "0"))) pet = pets.getJSONObject(i);
+            if (pet == null) return;
             String what = "lisäannoksen " + d.get("g") + " g";
             if (slot >= 0) {
-                if (slot >= s.getJSONArray("meals").length()) return;
-                JSONObject meal = s.getJSONArray("meals").getJSONObject(slot);
+                if (slot >= pet.getJSONArray("meals").length()) return;
+                JSONObject meal = pet.getJSONArray("meals").getJSONObject(slot);
                 what = meal.getString("name").toLowerCase(Locale.ROOT).replaceAll("ruoka$", "ruoan").replaceAll("lounas$", "lounaan").replaceAll("välipala$", "välipalan");
                 String today = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(new Date());
                 if (today.equals(day)) {
-                    if (!today.equals(s.getString("day"))) s.put("day", today).put("done", new JSONObject());
-                    if (feed) s.getJSONObject("done").put(String.valueOf(slot), at + " " + who);
-                    else s.getJSONObject("done").remove(String.valueOf(slot));
+                    if (!today.equals(s.getString("day"))) {
+                        s.put("day", today);
+                        for (int i = 0; i < pets.length(); i++) pets.getJSONObject(i).put("done", new JSONObject());
+                    }
+                    if (feed) pet.getJSONObject("done").put(String.valueOf(slot), at + " " + who);
+                    else pet.getJSONObject("done").remove(String.valueOf(slot));
                     p.edit().putString("widget", s.toString()).commit();
                     MealWidget.updateAll(c);
                 }
-                if (feed) cancelReminder(c, day, meal.getString("time"), slot);
+                if (feed) cancelReminder(c, day, meal.getString("time"), slot, pid);
             }
-            show(c, s.getString("dog"), feed ? who + " antoi " + what + " klo " + at : who + " perui kirjauksen: " + what, (day + slot).hashCode());
+            show(c, pet.getString("dog"), feed ? who + " antoi " + what + " klo " + at : who + " perui kirjauksen: " + what, (pid + day + slot).hashCode());
         } catch (Exception e) {
             android.util.Log.w("Mauno", "perheen ilmoitus", e);
         }
     }
 
     /** Sama tunnus kuin www/logic.js: notifId. */
-    private static void cancelReminder(Context c, String day, String time, int slot) throws Exception {
+    private static void cancelReminder(Context c, String day, String time, int slot, String pid) throws Exception {
         long t = new SimpleDateFormat("yyyy-MM-dd HH.mm", Locale.ROOT).parse(day + " " + time).getTime();
-        int id = (int) (Math.round(t / 60000.0) * 8 + slot);
+        int id = (pid + "|" + Math.round(t / 60000.0) + "|" + slot).hashCode() & 0x7fffffff;
         PendingIntent pi = PendingIntent.getBroadcast(c, id, new Intent(c, TimedNotificationPublisher.class), PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_MUTABLE);
         if (pi != null) {
             ((AlarmManager) c.getSystemService(Context.ALARM_SERVICE)).cancel(pi);

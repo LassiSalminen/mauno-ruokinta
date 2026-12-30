@@ -3,12 +3,13 @@ import WidgetKit
 
 private struct Shared: Decodable {
     struct Meal: Decodable { let name: String; let time: String }
-    let dog: String, day: String, meals: [Meal], done: [String: String]
+    struct Pet: Decodable { let id: String, dog: String, kind: String, meals: [Meal], done: [String: String] }
+    let day: String, pets: [Pet]
 }
 
 struct MealEntry: TimelineEntry {
     let date: Date
-    var dog = "Mauno", line = "Avaa sovellus ja lisää koira", short = "–"
+    var dog = "Mauno", icon = "🐾", line = "Avaa sovellus ja lisää lemmikki", short = "–"
     var next: String?, url: URL?
     var count = 0, total = 1
 }
@@ -16,19 +17,31 @@ struct MealEntry: TimelineEntry {
 private func entry(_ date: Date) -> MealEntry {
     var e = MealEntry(date: date)
     guard let raw = UserDefaults(suiteName: "group.com.maunoapp.koira")?.string(forKey: "widget"),
-          let s = try? JSONDecoder().decode(Shared.self, from: Data(raw.utf8)), !s.meals.isEmpty else { return e }
+          let s = try? JSONDecoder().decode(Shared.self, from: Data(raw.utf8)), !s.pets.isEmpty else { return e }
     let c = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: date)
     let day = String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!)
     // Eilisen kirjaukset eivät näy tänään, vaikka sovellusta ei olisi avattu.
-    let done = s.day == day ? s.done : [:]
-    e.dog = s.dog; e.total = s.meals.count; e.count = s.meals.indices.filter { done[String($0)] != nil }.count
-    if let i = s.meals.indices.first(where: { done[String($0)] == nil }) {
-        e.next = s.meals[i].name; e.url = URL(string: "com.maunoapp.koira://anna/\(day)/\(i)")
-        e.short = "\(s.meals[i].name) klo \(s.meals[i].time)"
-    } else { e.short = "Kaikki annettu ✓" }
-    if let last = s.meals.indices.last(where: { done[String($0)] != nil }), e.next != nil {
-        e.line = "✓ \(s.meals[last].name) \(done[String(last)]!)"
-    } else { e.line = e.short }
+    let many = s.pets.count > 1
+    var next: (pet: Shared.Pet, index: Int)?, last: String?
+    for pet in s.pets {
+        let done = s.day == day ? pet.done : [:]
+        for (i, meal) in pet.meals.enumerated() {
+            if let d = done[String(i)] { e.count += 1; last = "✓ \(meal.name) \(d)" }
+            else if next == nil || meal.time < next!.pet.meals[next!.index].time { next = (pet, i) }
+        }
+    }
+    e.total = max(1, s.pets.reduce(0) { $0 + $1.meals.count })
+    if let n = next {
+        let meal = n.pet.meals[n.index]
+        e.dog = n.pet.dog; e.icon = n.pet.kind == "kissa" ? "🐱" : "🐶"
+        e.next = many ? "\(n.pet.dog): \(meal.name.lowercased())" : meal.name
+        e.url = URL(string: "com.maunoapp.koira://anna/\(day)/\(n.pet.id)/\(n.index)")
+        e.short = "\(meal.name) klo \(meal.time)"
+        e.line = many ? "Annettu \(e.count)/\(e.total)" : last ?? e.short
+    } else {
+        e.dog = s.pets.map(\.dog).joined(separator: ", "); e.icon = many ? "🐾" : s.pets[0].kind == "kissa" ? "🐱" : "🐶"
+        e.short = "Kaikki annettu ✓"; e.line = e.short
+    }
     return e
 }
 
@@ -56,7 +69,7 @@ struct MealView: View {
                 .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
         default:
             VStack(alignment: .leading, spacing: 4) {
-                Text("🐶 \(e.dog)").font(.headline).foregroundColor(ink)
+                Text("\(e.icon) \(e.dog)").font(.headline).foregroundColor(ink)
                 Text(e.line).font(.subheadline).foregroundColor(green)
                 if e.line != e.short { Text(e.short).font(.subheadline).foregroundColor(ink) }
                 Spacer(minLength: 0)
@@ -79,7 +92,7 @@ private extension View {
 struct MaunoWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "MaunoWidget", provider: Provider()) { MealView(e: $0).widgetBackground() }
-            .configurationDisplayName("Onko koira syönyt?").description("Tämän päivän ruoat yhdellä silmäyksellä.")
+            .configurationDisplayName("Onko ruoka annettu?").description("Tämän päivän ruoat yhdellä silmäyksellä.")
             .supportedFamilies([.systemSmall, .systemMedium, .accessoryInline, .accessoryCircular, .accessoryRectangular])
     }
 }

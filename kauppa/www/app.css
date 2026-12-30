@@ -16,7 +16,7 @@ label.f{display:block;color:var(--muted);font-size:.95rem}label.f input,label.f 
 .note{color:var(--muted);font-size:.92rem}
 .card{background:var(--card);border-radius:22px;padding:18px;display:flex;flex-direction:column;gap:12px}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.top{display:flex;align-items:center;gap:14px}.top>div:nth-child(2){flex:1;min-width:0}.top h1{overflow-wrap:anywhere}
+.top{display:flex;align-items:center;gap:14px}.top>div:not(.ava){flex:1;min-width:0}.top h1{overflow-wrap:anywhere}
 .ava{width:68px;height:68px;border-radius:50%;background:var(--soft);display:grid;place-items:center;font-size:2rem;overflow:hidden;flex:none;padding:0}
 .ava img{width:100%;height:100%;object-fit:cover}.ava.big{width:120px;height:120px;font-size:3.4rem;margin:0 auto}
 .icon{width:48px;padding:0;background:none;font-size:1.4rem;flex:none}
@@ -24,6 +24,9 @@ label.f{display:block;color:var(--muted);font-size:.95rem}label.f input,label.f 
 .meal .ic{font-size:1.8rem}.meal .t{flex:1;font-size:1.2rem;font-weight:900;line-height:1.25}.meal small{display:block;font-size:.95rem;font-weight:700}.meal .g{font-size:1.15rem;font-weight:900;text-align:right;white-space:nowrap}
 .meal.done{background:#fff;color:var(--pri-d);box-shadow:inset 0 0 0 2px var(--line)}
 .meal.late small{text-decoration:underline;text-underline-offset:3px}
+.who{display:flex;align-items:center;gap:12px;width:100%;background:none;padding:0;text-align:left}.who>span:nth-child(2){flex:1;min-width:0;overflow-wrap:anywhere}.who b{font-size:1.25rem;font-weight:900;line-height:1.2}.who small{display:block;color:var(--muted);font-size:.92rem;font-weight:600}.who .ava{width:52px;height:52px;font-size:1.6rem}.who>span:last-child{color:var(--muted);font-size:1.6rem}
+.pet{padding:14px}.meals{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:10px}.meals .meal{min-height:72px;padding:10px 12px;gap:10px;border-radius:16px;flex-wrap:wrap}.meals .ic{font-size:1.4rem}.meals .t{font-size:1.02rem;min-width:80px}.meals small{font-size:.85rem}
+[data-chips=bag]{display:flex;flex-wrap:wrap}[data-chips=bag] .chip{padding:10px 14px}
 .bar{height:12px;border-radius:8px;background:var(--soft);overflow:hidden}.bar i{display:block;height:100%;background:var(--pri);border-radius:8px}
 .row{display:flex;align-items:center;justify-content:space-between;gap:12px}.big{font-size:1.5rem;font-weight:900}
 .alert{background:var(--warn-l);color:var(--warn);border-radius:18px;padding:14px 16px;display:flex;align-items:center;gap:12px;justify-content:space-between}

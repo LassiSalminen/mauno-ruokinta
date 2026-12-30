@@ -1,8 +1,8 @@
 {
   "name": "mauno",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "private": true,
-  "description": "Koiran ruokinta-appi sovelluskauppoihin (Capacitor)",
+  "description": "Koiran ja kissan ruokinta-appi sovelluskauppoihin (Capacitor)",
   "scripts": {
     "start": "node serve.mjs 4180",
     "test": "npm run test:unit && npm run test:e2e",

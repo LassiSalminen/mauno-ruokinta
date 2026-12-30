@@ -62,3 +62,28 @@ test('testaajien löydökset: historia, puuttuva tieto ja ateriamäärän vaihto
   await page.click('[data-meal="1"]'); await page.click('[data-meal="2"]'); await expect(page.locator('main')).toContainText('100 / 100 g'); await page.screenshot({ path: 'kuvat/9-kolme.png', fullPage: true });
   await page.clock.fastForward('24:00:00'); await expect(page.locator('[data-meal="1"]')).toContainText('33 g'); await expect(page.locator('.week b.off')).toHaveCount(5);
 });
+
+async function add(page, name, kg, kind = 'koira') { await page.click('[data-act=add]'); await expect(page.locator('h1')).toHaveText('Kuka tuli lisää?'); await page.click(`[data-v=${kind}]`); await page.fill('[name=name]', name); await page.fill('[name=kg]', kg); if (await page.locator('#next').isEnabled()) await page.click('#next'); }
+test('monta koiraa ja kissaa: kirjaus etusivulta, yhteinen pakkaus, asetukset ja poisto', async ({ page }) => {
+  await start(page); await page.click('[data-meal="0"]'); await page.click('[data-act=bag]'); await page.fill('[name=kg]', '12'); await page.click('#modalForm .pri');
+  await add(page, 'Misu', '40', 'kissa'); // 40 kg ei käy kissalle
+  await expect(page.locator('#miss')).toContainText('enintään 20 kg'); await page.fill('[name=kg]', '4'); await page.screenshot({ path: 'kuvat/11-kissa.png' }); await page.click('#next'); await expect(page.locator('[data-chips=bag]')).toHaveCount(0); await page.click('#next'); await expect(page.locator('[name=dayG]')).toHaveValue('50'); await page.click('#next');
+  await expect(page.locator('h1')).toHaveText('Tänään'); await expect(page.locator('main')).toContainText('3 ateriaa antamatta');
+  await add(page, 'Rex', '30'); await page.click('[data-chips=bag] [data-v="0"]'); await page.screenshot({ path: 'kuvat/12-pakkaus.png' }); await page.click('#next'); await page.click('#next');
+  const misu = page.locator('.pet', { hasText: 'Misu' }), rex = page.locator('.pet', { hasText: 'Rex' });
+  await misu.locator('[data-meal="0"]').click(); await expect(misu.locator('.done')).toContainText('Klo 12.00'); await expect(page.locator('#toastTxt')).toHaveText('Misu: aamuruoka annettu'); await expect(rex.locator('.done')).toHaveCount(0); await expect(rex).toContainText('Ei kirjattu · ');
+  await page.click('#toastUndo'); await expect(misu.locator('.done')).toHaveCount(0); await misu.locator('[data-meal="0"]').click(); await page.clock.runFor(7000); await page.screenshot({ path: 'kuvat/13-kaikki.png', fullPage: true });
+  await page.clock.runFor(1000); await rex.locator('[data-meal="0"]').click(); await rex.locator('[data-open]').click(); await expect(page.locator('h1')).toHaveText('Rex'); await expect(page.locator('main')).toContainText('Yhteinen pakkaus: Mauno ja Rex'); await expect(page.locator('.big')).toHaveText('11,8 kg'); await page.screenshot({ path: 'kuvat/14-rex.png', fullPage: true });
+  await page.click('[data-go=settings]'); await page.fill('[name=kg]', '31'); await page.click('#ok'); await expect(page.locator('h1')).toHaveText('Rex'); await page.click('[data-go=all]');
+  await page.reload(); await expect(page.locator('.pet')).toHaveCount(3); await page.click('[data-go=settings]'); await expect(page.locator('main')).toContainText('31 kg'); await page.screenshot({ path: 'kuvat/15-asetukset.png', fullPage: true });
+  await page.setViewportSize({ width: 320, height: 640 }); expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320); await page.click('[data-go=home]'); expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320); await page.screenshot({ path: 'kuvat/16-kapea.png', fullPage: true });
+  await page.locator('[data-open="0"]').click(); await page.click('[data-go=settings]'); await page.click('[data-act=remove]'); await page.click('#modalForm .pri'); await expect(page.locator('.pet')).toHaveCount(2);
+  await rex.locator('[data-open]').click(); await expect(page.locator('.big')).toHaveText('11,8 kg'); await page.click('[data-go=settings]'); await page.click('[data-act=remove]'); await page.click('#modalForm .pri');
+  await expect(page.locator('h1')).toHaveText('Misu'); await expect(page.locator('[data-meal="0"]')).toContainText('Annettu'); await page.click('[data-act=add]'); await page.click('#cancelAdd'); await expect(page.locator('h1')).toHaveText('Misu');
+});
+test('edellisen version tiedot säilyvät päivityksessä', async ({ page }) => {
+  const old = { dog: { name: 'Mauno', kg: 12.5, age: 'aikuinen', active: false, photo: '' }, food: { type: 'raaka', name: '', kcal100: null, dl: null }, meals: [{ time: '07:30', g: 85 }, { time: '17:00', g: 90 }], stock: { g: 9000, t: NOON.getTime() - 1e7 }, warnDays: 7, remind: true, thaw: true, feeds: [{ id: 'a', c: NOON.getTime() - 9e6, t: NOON.getTime() - 9e6, day: '2026-11-16', slot: 0, g: 85 }], fam: null, used: null, start: '2026-11-14', ready: true };
+  await page.addInitScript(v => { if (!localStorage.getItem('mauno-v1')) localStorage.setItem('mauno-v1', v); }, JSON.stringify(old)); await page.goto('./');
+  await expect(page.locator('h1')).toHaveText('Mauno'); await expect(page.locator('[data-meal="0"]')).toContainText('Annettu klo 09.30'); await expect(page.locator('.big')).toHaveText('8,9 kg');
+  await add(page, 'Misu', '4', 'kissa'); await page.click('#next'); await page.click('#next'); await page.reload(); await expect(page.locator('.pet')).toHaveCount(2); await expect(page.locator('.pet').first()).toContainText('Klo 09.30');
+});

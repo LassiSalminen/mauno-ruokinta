@@ -87,4 +87,15 @@ else {
     console.log('oikea push', ok ? `perillä ${Math.round((Date.now() - t1) / 1000)} s` : 'EI TULLUT'); await shot('13-oikea-push'); assert.ok(ok, 'oikea push saapui');
   } finally { if (b) await call('poistu', {}, b.token).catch(e => console.log(e.message)); await call('poistu', {}, mine).catch(e => console.log(e.message)); console.log('testiperhe poistettu'); }
 }
+// Toinen lemmikki: kissa, oma muistutus, widget koskee kaikkia ja perheen uutinen osuu oikeaan
+p = await open(); p.setDefaultTimeout(30000); await p.click('#mNo', { timeout: 3000 }).catch(() => {}); await p.click('[data-act=seen]', { timeout: 3000 }).catch(() => {});
+await p.click('[data-act=add]'); await p.click('[data-v=kissa]'); await p.fill('[name=name]', 'Misu'); await p.fill('[name=kg]', '4'); for (let i = 0; i < 3; i++) await p.click('#next');
+await p.waitForSelector('.pet >> nth=1'); await p.waitForTimeout(3000); await shot('14-kaksi'); pend = await getPend(); assert.ok(pend.length <= 60 && pend.some(n => n.title === 'Misu') && pend.some(n => n.title === 'Mauno'), 'molemmilla on muistutukset');
+while (await p.$('.pet:has-text("Mauno") .meal:not(.done)')) { await p.click('.pet:has-text("Mauno") .meal:not(.done)'); await p.waitForTimeout(500); }
+await d.shell('input keyevent 3'); await wait(3000); await shot('15-widget-kaksi'); const mb = await find(/text="Misu: aamuruoka annettu"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/); assert.ok(mb, 'widget näyttää kissan aterian'); await d.shell(`input tap ${mb[0]} ${mb[1]}`); await wait(4000);
+await p.waitForSelector('.pet:has-text("Misu") [data-meal="0"].done', { timeout: 15000 }); console.log('widget kirjasi kissan aterian');
+const pid = await p.getAttribute('.pet:has-text("Misu") [data-meal="0"]', 'data-pet'); await d.shell('input keyevent 3'); await wait(1000); await d.shell(`am kill ${PKG}`);
+const n0 = (String(await d.shell('dumpsys alarm')).match(/TimedNotificationPublisher/g) || []).length;
+await d.shell(`am broadcast -n ${PKG}/.TestNews --es type feed --es pet ${pid} --es day ${day.d} --es slot 0 --es at ${Date.now()} --es g 25 --es name Annika`); await wait(3000);
+const n1 = (String(await d.shell('dumpsys alarm')).match(/TimedNotificationPublisher/g) || []).length; console.log('kissan muistutus peruttiin', n0, n1); assert.ok(n1 < n0, 'kissan huominen muistutus peruttiin'); await shot('16-loppu');
 await d.close();

@@ -27,10 +27,11 @@ export async function notify(env, me, events) {
 export function events(push, results, before, now) {
   const old = new Map(before.map(x => [x.key, x.json])), out = [];
   push.forEach((x, i) => {
-    if (!x.key.startsWith('f:') || !results[i].meta.changes) return;
+    const [, pet, part] = /^(?:([a-z0-9]+)\/)?(.*)$/.exec(x.key);
+    if (!part.startsWith('f:') || !results[i].meta.changes) return;
     const was = old.get(x.key) ?? null, f = JSON.parse(x.json ?? was ?? 'null');
     if (!f || !(Math.abs(now - f.t) < 2 * 36e5) || (was !== null) === (x.json !== null)) return;
-    out.push({ type: x.json === null ? 'undo' : 'feed', day: String(f.day), slot: String(f.slot ?? -1), at: String(f.t), g: String(f.g) });
+    out.push({ type: x.json === null ? 'undo' : 'feed', pet: pet || '0', day: String(f.day), slot: String(f.slot ?? -1), at: String(f.t), g: String(f.g) });
   });
   return out.slice(0, 5);
 }

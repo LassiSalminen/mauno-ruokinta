@@ -1,7 +1,8 @@
 process.env.TZ = 'Europe/Helsinki';
 const test = require('node:test'), assert = require('node:assert'), L = require('../www/logic.js');
 const NOW = new Date('2026-11-16T12:00:00+02:00').getTime(), H = 36e5;
-const base = o => ({ dog: { name: 'Mauno', kg: 12.5, age: 'aikuinen' }, food: { type: 'kuiva', kcal100: 364 }, meals: [{ time: '07:30', g: 85 }, { time: '17:00', g: 90 }], stock: null, warnDays: 7, remind: true, thaw: true, feeds: [], ...o });
+const base = o => ({ dog: { name: 'Mauno', kg: 12.5, age: 'aikuinen' }, food: { type: 'kuiva', kcal100: 364 }, meals: [{ time: '07:30', g: 85 }, { time: '17:00', g: 90 }], stock: null, warnDays: 7, remind: true, thaw: true, feeds: [], id: '0', ...o });
+const all = (...pets) => ({ pets, remind: true, ready: true }), notes = (s, now) => L.notifications(all(s), now);
 
 test('ehdotus: 12,5 kg ja 364 kcal → 175 g, aktiiviselle enemmän, pennulle ei mitään', () => {
   const s = base();
@@ -17,43 +18,43 @@ test('ruokaa jäljellä: vain lähtötilan jälkeiset kirjaukset vähentävät',
 });
 test('vanhojen kirjausten siivous ei muuta jäljellä olevaa määrää', () => {
   const old = NOW - 90 * L.DAY, s = base({ stock: { g: 9000, t: old - H }, feeds: [{ c: old, g: 100, day: L.ymd(old) }, { c: NOW - H, g: 85, day: '2026-11-16' }] });
-  const p = L.prune(s, NOW); assert.equal(p.feeds.length, 1); assert.equal(L.stock(p, NOW).g, L.stock(s, NOW).g);
-  assert.equal(L.prune(p, NOW), p);
+  const S = L.prune(all(s), NOW), p = S.pets[0]; assert.equal(p.feeds.length, 1); assert.equal(L.stock(p, NOW).g, L.stock(s, NOW).g);
+  assert.equal(L.prune(S, NOW), S);
 });
 test('muistutukset: annettu ateria ohitetaan, menneitä ei ajasteta, määrä mahtuu iOS:n rajaan', () => {
-  const s = base(); let n = L.notifications(s, NOW);
+  const s = base(); let n = notes(s, NOW);
   assert.equal(n[0].at, new Date('2026-11-16T17:00:00+02:00').getTime()); assert.match(n[0].body, /Iltaruoka: 90 g/);
-  n = L.notifications({ ...s, feeds: [{ slot: 1, day: '2026-11-16', c: NOW, g: 90 }] }, NOW);
+  n = notes({ ...s, feeds: [{ slot: 1, day: '2026-11-16', c: NOW, g: 90 }] }, NOW);
   assert.equal(n[0].at, new Date('2026-11-17T07:30:00+02:00').getTime());
-  const max = L.notifications(base({ meals: L.MEAL_TIMES[4].map(time => ({ time, g: 50 })), food: { type: 'raaka' }, stock: { g: 9e4, t: NOW } }), NOW);
+  const max = notes(base({ meals: L.MEAL_TIMES[4].map(time => ({ time, g: 50 })), food: { type: 'raaka' }, stock: { g: 9e4, t: NOW } }), NOW);
   assert.ok(max.length <= 60); assert.equal(new Set(max.map(x => x.id)).size, max.length); assert.ok(max.every(x => x.at > NOW));
-  assert.deepEqual(L.notifications({ ...s, remind: false }, NOW), []);
+  assert.deepEqual(L.notifications({ ...all(s), remind: false }, NOW), []);
 });
 test('sulatusmuistutus vain raakaruoalle', () => {
-  assert.ok(!L.notifications(base(), NOW).some(x => /sulamaan/.test(x.body)));
-  const t = L.notifications(base({ food: { type: 'raaka' } }), NOW).find(x => /sulamaan/.test(x.body));
+  assert.ok(!notes(base(), NOW).some(x => /sulamaan/.test(x.body)));
+  const t = notes(base({ food: { type: 'raaka' } }), NOW).find(x => /sulamaan/.test(x.body));
   assert.equal(new Date(t.at).getHours(), 19); assert.match(t.body, /175 g/);
 });
 test('ruoka vähissä -muistutus tulee, kun raja alittuu', () => {
-  const s = base({ stock: { g: 175 * 10, t: NOW } }), n = L.notifications(s, NOW).find(x => /loppuu/.test(x.body));
+  const s = base({ stock: { g: 175 * 10, t: NOW } }), n = notes(s, NOW).find(x => /loppuu/.test(x.body));
   assert.equal(L.ymd(n.at), '2026-11-20'); // 10 pv jäljellä nyt, 20.11. enää 6
 });
 test('kesäajan vaihto: ruoka-aika pysyy samassa kellonajassa', () => {
-  const n = L.notifications(base(), new Date('2027-03-27T20:00:00+02:00').getTime());
+  const n = notes(base(), new Date('2027-03-27T20:00:00+02:00').getTime());
   assert.equal(n[0].at, new Date('2027-03-28T07:30:00+03:00').getTime());
 });
 test('Annettu-nappi: kirjaa oikean aterian kerran, eilisen eiliselle, eikä tunnus muutu', () => {
-  const s = base({ ready: true }), x = L.notifications(s, NOW)[0], five = x.at + 5 * 6e4;
-  assert.deepEqual(x.extra, { day: '2026-11-16', slot: 1 });
+  const s = base({ ready: true }), x = notes(s, NOW)[0], five = x.at + 5 * 6e4;
+  assert.deepEqual(x.extra, { day: '2026-11-16', slot: 1, pet: '0' });
   assert.deepEqual(L.feedFromNotif(s, x.extra, five), { slot: 1, g: 90, day: '2026-11-16', t: five });
   const late = L.feedFromNotif(s, x.extra, x.at + 20 * H); assert.equal(late.day, '2026-11-16'); assert.equal(late.t, x.at);
   assert.equal(L.feedFromNotif({ ...s, feeds: [{ slot: 1, day: '2026-11-16', g: 90 }] }, x.extra, five), null);
   assert.equal(L.feedFromNotif(s, { day: '2026-11-16', slot: 3 }, five), null); assert.equal(L.feedFromNotif(s, undefined, five), null);
-  assert.equal(L.notifications(s, NOW + H)[0].id, x.id); assert.ok(x.id < 2 ** 31);
+  assert.equal(notes(s, NOW + H)[0].id, x.id); assert.ok(x.id < 2 ** 31);
 });
 test('widget: tämän päivän ateriat, kellonaika ja antaja', () => {
   const s = base({ feeds: [{ slot: 0, day: '2026-11-16', t: NOW - 4 * H, g: 85, by: 'b' }, { slot: 1, day: '2026-11-15', t: NOW - 20 * H, g: 90 }] });
-  assert.deepEqual(L.widget(s, NOW, f => f.by === 'b' ? 'Annika' : ''), { dog: 'Mauno', day: '2026-11-16', meals: [{ name: 'Aamuruoka', time: '07.30' }, { name: 'Iltaruoka', time: '17.00' }], done: { 0: '08.00 Annika' } });
+  assert.deepEqual(L.widget(all(s), NOW, f => f.by === 'b' ? 'Annika' : ''), { day: '2026-11-16', pets: [{ id: '0', dog: 'Mauno', kind: 'koira', meals: [{ name: 'Aamuruoka', time: '07.30' }, { name: 'Iltaruoka', time: '17.00' }], done: { 0: '08.00 Annika' } }] });
 });
 test('loppumispäivä ei siirry, kun päivän ruoka kirjataan', () => {
   const s = base({ meals: [{ time: '08:00', g: 300 }, { time: '17:00', g: 350 }], stock: { g: 14500, t: NOW - H } }), f = (slot, g) => ({ slot, g, c: NOW, day: '2026-11-16' }), end = feeds => L.ymd(L.stock({ ...s, feeds }, NOW).end);
@@ -64,6 +65,31 @@ test('annosten muutos kesken päivän: loput jaetaan, huomenna tavallinen määr
   const s = base({ ready: true, feeds: [{ slot: 0, g: 50, day: '2026-11-16', t: NOW, c: NOW }] }), three = [33, 33, 34].map((g, i) => ({ time: ['07:00', '13:00', '19:00'][i], g })), m = L.rebalance(s, three, '2026-11-16');
   assert.equal(50 + L.mealG(m[1], '2026-11-16') + L.mealG(m[2], '2026-11-16'), 100); assert.equal(L.mealG(m[1], '2026-11-17'), 33); assert.equal(L.dayG({ meals: m }), 100);
   assert.deepEqual(L.rebalance(base(), three, '2026-11-16'), three);
-  const n = L.notifications({ ...s, meals: m }, NOW); assert.match(n[0].body, / 25 g/); assert.equal(L.feedFromNotif({ ...s, meals: m }, n[0].extra, NOW).g, 25);
+  const n = notes({ ...s, meals: m }, NOW); assert.match(n[0].body, / 25 g/); assert.equal(L.feedFromNotif({ ...s, meals: m }, n[0].extra, NOW).g, 25);
 });
 test('historia alkaa käyttöönotosta tai ensimmäisestä kirjauksesta', () => { assert.equal(L.firstDay(base({ start: '2026-11-14' }), NOW), '2026-11-14'); assert.equal(L.firstDay(base({ feeds: [{ day: '2026-11-10' }] }), NOW), '2026-11-10'); assert.equal(L.firstDay(base(), NOW), '2026-11-16'); });
+
+test('kissa: FEDIAF 75 tai 100 kcal × kg^0,67, kissanpennulle ei mitään', () => {
+  const c = { kind: 'kissa', kg: 4, age: 'aikuinen' }; assert.equal(L.suggestDayG(c, { type: 'marka' }), 210); assert.equal(L.suggestDayG({ ...c, active: true }, { type: 'marka' }), 280);
+  assert.equal(L.suggestDayG({ ...c, age: 'pentu' }, { type: 'marka' }), null); assert.equal(L.maxKg(c), 20); assert.equal(L.maxKg({}), 120);
+});
+test('vanha yhden koiran tila siirtyy lemmikiksi 0 mitään hukkaamatta', () => {
+  const old = { ...base({ stock: { g: 5, t: 1 }, feeds: [{ id: 'x' }], start: '2026-11-01', bagKg: 12 }), id: undefined, remind: false, fam: { rev: 3 }, noFam: true, ready: true }, S = L.migrate(old), p = S.pets[0];
+  assert.equal(p.id, '0'); for (const k of ['dog', 'food', 'meals', 'stock', 'feeds', 'start', 'bagKg', 'warnDays']) assert.deepEqual(p[k], old[k]); assert.equal(S.remind, false); assert.equal(S.fam.rev, 3); assert.equal(S.dog, undefined); assert.equal(L.migrate(S), S);
+  assert.deepEqual(L.migrate({ ...old, ready: false }).pets, []);
+});
+const many = n => Array.from({ length: n }, (_, i) => base({ id: i ? `pet${i}` : '0', dog: { name: `N${i}`, kg: 5 } }));
+test('kymmenen lemmikkiä: 60 lähintä muistutusta, omat tunnukset ja omat nimet', () => {
+  const n = L.notifications(all(...many(10)), NOW); assert.equal(n.length, 60); assert.equal(new Set(n.map(x => x.id)).size, 60); assert.equal(new Set(n.slice(0, 10).map(x => x.title)).size, 10); assert.equal(n[0].extra.pet, '0');
+  assert.equal(L.ymd(n.at(-1).at), '2026-11-19'); assert.ok(n.every(x => x.id >= 0 && x.id < 2 ** 31));
+});
+test('yhteinen pakkaus: kumpikin vähentää samaa varastoa, ja varoitus tulee kerran', () => {
+  const [a, b, c] = many(3); a.stock = { g: 3500, t: NOW - H }; b.dog.bag = '0'; b.feeds = [{ c: NOW, g: 350, day: '2026-11-15' }]; const P = [a, b, c], st = L.stock(b, NOW, P);
+  assert.deepEqual(st, L.stock(a, NOW, P)); assert.equal(st.g, 3150); assert.equal(st.days, 9); assert.equal(L.stock(c, NOW, P), null);
+  const low = L.notifications(all(...P), NOW).filter(x => /loppuu/.test(x.body)); assert.equal(low.length, 1); assert.equal(low[0].title, 'N0 ja N1');
+});
+test('pakkauksen omistajan poisto siirtää varaston, eikä määrä muutu', () => {
+  const [a, b, c] = many(3); a.stock = { g: 3500, t: NOW - H }; a.feeds = [{ c: NOW - 1, g: 500, day: '2026-11-16' }]; a.warnDays = 10; b.dog.bag = c.dog.bag = '0';
+  const S = L.removePet(all(a, b, c), '0', NOW), [x, y] = S.pets; assert.equal(S.pets.length, 2); assert.equal(x.dog.bag, undefined); assert.equal(y.dog.bag, x.id); assert.equal(L.stock(y, NOW, S.pets).g, 3000); assert.equal(x.warnDays, 10);
+  const T = L.removePet(all(a, b, c), c.id, NOW); assert.equal(L.stock(T.pets[1], NOW, T.pets).g, 3000);
+});
