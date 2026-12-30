@@ -27,6 +27,6 @@ test('perhejako kahdella puhelimella', async ({ browser }, info) => {
   await b.click('[data-go=settings]'); await expect(b.locator('[name=kg]')).toHaveValue('14'); await a.click('[data-go=settings]'); await expect(a.locator('[name=warn]')).toHaveValue('10');
   await expect(a.locator('main')).toContainText('Annika'); await a.locator('.card', { hasText: 'Perhe' }).first().screenshot({ path: 'kuvat/7-jasenet.png' });
   // Poistaminen perheestä
-  await a.click('[data-kick]'); await a.click('#modalForm .pri'); await expect(a.locator('[data-kick]')).toHaveCount(0); await wake(b); await expect(b.locator('#toastTxt')).toContainText('Et ole enää perheessä');
+  await a.click('[data-kick]'); await a.click('#modalForm .pri'); await expect(a.locator('[data-kick]')).toHaveCount(0); await wake(b); await expect(b.locator('.alert')).toContainText('Et ole enää perheessä'); await b.reload(); await expect(b.locator('.alert')).toContainText('Et ole enää perheessä'); await b.screenshot({ path: 'kuvat/10-poistettu.png' }); await b.click('[data-act=seen]'); await expect(b.locator('.alert')).toHaveCount(0);
   await a.click('[data-act=leave]'); await a.click('#modalForm .pri'); await expect(a.locator('#toastTxt')).toContainText('Poistuit'); expect(a.errors.concat(b.errors)).toEqual([]);
 });

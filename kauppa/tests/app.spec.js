@@ -54,3 +54,11 @@ test('kuvakaappaukset ja leveys 320 px', async ({ page }) => {
   await page.click('[data-act=bag]'); await page.fill('[name=kg]', '12'); await page.click('#modalForm .pri'); await page.click('[data-meal="0"]'); await page.clock.runFor(7000); await shot('4-etusivu');
   await page.setViewportSize({ width: 320, height: 640 }); for (const v of ['settings', 'home']) { await page.click(`[data-go=${v}]`); expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320); }
 });
+test('testaajien löydökset: historia, puuttuva tieto ja ateriamäärän vaihto kesken päivän', async ({ page }) => {
+  await page.goto('./'); await expect(page.locator('#miss')).toHaveText('Kirjoita koiran nimi ja paino.'); await page.fill('[name=name]', 'Helmi'); await expect(page.locator('#miss')).toHaveText('Kirjoita koiran paino kiloina.'); await page.fill('[name=kg]', '500'); await expect(page.locator('#miss')).toContainText('enintään 120 kg'); await page.screenshot({ path: 'kuvat/8-puuttuu.png' });
+  await page.fill('[name=kg]', '6'); await expect(page.locator('#miss')).toBeEmpty(); await page.click('#next'); await page.click('#next'); await page.fill('[name=dayG]', '100'); await page.click('#next');
+  await expect(page.locator('.week b.off')).toHaveCount(6); await expect(page.locator('.week')).toContainText('0/2');
+  await page.click('[data-meal="0"]'); await page.click('[data-go=settings]'); await page.click('[data-chips=n] [data-v="3"]'); await expect(page.locator('[name=time0]')).toHaveValue('07:30'); await page.click('#ok');
+  await page.click('[data-meal="1"]'); await page.click('[data-meal="2"]'); await expect(page.locator('main')).toContainText('100 / 100 g'); await page.screenshot({ path: 'kuvat/9-kolme.png', fullPage: true });
+  await page.clock.fastForward('24:00:00'); await expect(page.locator('[data-meal="1"]')).toContainText('33 g'); await expect(page.locator('.week b.off')).toHaveCount(5);
+});

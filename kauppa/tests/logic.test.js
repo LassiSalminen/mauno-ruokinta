@@ -55,3 +55,15 @@ test('widget: tämän päivän ateriat, kellonaika ja antaja', () => {
   const s = base({ feeds: [{ slot: 0, day: '2026-11-16', t: NOW - 4 * H, g: 85, by: 'b' }, { slot: 1, day: '2026-11-15', t: NOW - 20 * H, g: 90 }] });
   assert.deepEqual(L.widget(s, NOW, f => f.by === 'b' ? 'Annika' : ''), { dog: 'Mauno', day: '2026-11-16', meals: [{ name: 'Aamuruoka', time: '07.30' }, { name: 'Iltaruoka', time: '17.00' }], done: { 0: '08.00 Annika' } });
 });
+test('loppumispäivä ei siirry, kun päivän ruoka kirjataan', () => {
+  const s = base({ meals: [{ time: '08:00', g: 300 }, { time: '17:00', g: 350 }], stock: { g: 14500, t: NOW - H } }), f = (slot, g) => ({ slot, g, c: NOW, day: '2026-11-16' }), end = feeds => L.ymd(L.stock({ ...s, feeds }, NOW).end);
+  assert.equal(end([]), '2026-12-08'); assert.equal(end([f(0, 300)]), '2026-12-08'); assert.equal(end([f(0, 300), f(1, 350)]), '2026-12-08');
+  assert.equal(L.ymd(L.stock({ ...s, stock: { g: 100, t: NOW - H } }, NOW).end), '2026-11-16');
+});
+test('annosten muutos kesken päivän: loput jaetaan, huomenna tavallinen määrä', () => {
+  const s = base({ ready: true, feeds: [{ slot: 0, g: 50, day: '2026-11-16', t: NOW, c: NOW }] }), three = [33, 33, 34].map((g, i) => ({ time: ['07:00', '13:00', '19:00'][i], g })), m = L.rebalance(s, three, '2026-11-16');
+  assert.equal(50 + L.mealG(m[1], '2026-11-16') + L.mealG(m[2], '2026-11-16'), 100); assert.equal(L.mealG(m[1], '2026-11-17'), 33); assert.equal(L.dayG({ meals: m }), 100);
+  assert.deepEqual(L.rebalance(base(), three, '2026-11-16'), three);
+  const n = L.notifications({ ...s, meals: m }, NOW); assert.match(n[0].body, / 25 g/); assert.equal(L.feedFromNotif({ ...s, meals: m }, n[0].extra, NOW).g, 25);
+});
+test('historia alkaa käyttöönotosta tai ensimmäisestä kirjauksesta', () => { assert.equal(L.firstDay(base({ start: '2026-11-14' }), NOW), '2026-11-14'); assert.equal(L.firstDay(base({ feeds: [{ day: '2026-11-10' }] }), NOW), '2026-11-10'); assert.equal(L.firstDay(base(), NOW), '2026-11-16'); });
