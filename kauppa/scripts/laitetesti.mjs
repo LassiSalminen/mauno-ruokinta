@@ -44,11 +44,15 @@ while (!seen && Date.now() - t0 < 15 * 6e4) { await wait(5000); seen = String(aw
 console.log('ilmoitus saapui', seen, Math.round((Date.now() - t0) / 1000), 's ajastuksesta, tavoite', time); assert.ok(seen, 'ilmoitus saapui');
 await d.shell('cmd statusbar expand-notifications'); await wait(3000); await shot('7-muistutus');
 const find = async re => { await d.shell('uiautomator dump /sdcard/ui.xml'); const x = String(await d.shell('cat /sdcard/ui.xml')); const m = x.match(re); if (!m) console.log(x.replace(/></g, '>\n<').split('\n').filter(l => /text="[^"]+"/.test(l)).map(l => l.match(/text="[^"]+"/)[0]).join(' ')); return m && [(+m[1] + +m[3]) / 2 | 0, (+m[2] + +m[4]) / 2 | 0]; };
+// Vain tämän muistutuksen pitää poistua: samalla minuutilla voi tulla muitakin, esim. sulatusmuistutus klo 19
+const records = async () => String(await d.shell('dumpsys notification --noredact')).split(/(?=NotificationRecord\()/).filter(x => x.startsWith('NotificationRecord(') && x.split('\n')[0].includes(PKG)), idOf = x => x.split('\n')[0].match(/\bid=(-?\d+)/)?.[1];
+const mealId = (await records()).filter(x => /\(🥩 Iltaruoka|Iltaruoka:/.test(x)).map(idOf)[0]; assert.ok(mealId, 'muistutuksen tunnus löytyi');
 const at = await find(/text="Annettu"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/i); assert.ok(at, 'Annettu-nappi näkyy'); 
 await d.shell(`input tap ${at[0]} ${at[1]}`); await wait(5000);
 p = await (await d.webView({ pkg: PKG }, { timeout: 60000 })).page(); await p.waitForSelector('[data-meal="1"].done', { timeout: 30000 });
 console.log('Annettu-nappi kirjasi aterian:', await p.textContent('[data-meal="1"]')); await shot('8-annettu');
-await wait(2000); const left = String(await d.shell('dumpsys notification --noredact')).split('Notification List')[1] || ''; assert.ok(!/NotificationRecord[^\n]*com\.maunoapp\.koira/.test(left), 'muistutus poistui');
+await d.shell(`am broadcast -n ${PKG}/.TestNews --es type care --es pet 0 --es id toinen --es kind muu --es time 03:00 --es at ${Date.now()} --es name Annika`); await wait(2000);
+const left = (await records()).map(idOf); console.log('ilmoituksia jäljellä', left.length, 'muistutus', mealId); assert.ok(left.length > 0, 'toinen ilmoitus jäi näkyviin'); assert.ok(!left.includes(mealId), 'muistutus poistui');
 
 // Widget: lisää kotinäytölle, kirjaa ateria siitä
 await p.click('[data-meal="0"]').catch(() => {}); await p.click('#mDel').catch(() => {}); await p.waitForTimeout(1000); await p.click('[data-go=settings]'); await p.click('[data-act=widget]'); await wait(4000); await shot('9-widgetin-lisays');
@@ -60,7 +64,9 @@ await d.shell('input keyevent 3'); await wait(3000); await shot('11-widget-annet
 // Kutsulinkki avaa liittymisen
 await d.shell(`am start -W -a android.intent.action.VIEW -d com.maunoapp.koira://k/abcdefghijklmnopqrstuv`); await wait(2000); assert.equal(await p.textContent('#modalTitle'), 'Liity perheeseen'); console.log('kutsulinkki avaa liittymisen');
 // Firebase: puhelin saa laitetunnuksen
-const tok = await p.evaluate(() => Promise.race([window.Capacitor.Plugins.Widget.pushToken(), new Promise(r => setTimeout(() => r({ late: true }), 25000))])); console.log('laitetunnus', tok.token ? `saatu (${tok.token.length} merkkiä)` : JSON.stringify(tok)); assert.ok(tok.token, 'Firebase antaa laitetunnuksen');
+// Firebasen palvelu vastaa välillä virheellä, joten yritetään kuten sovellus: uudelleen
+let tok; for (let i = 0; i < 6; i++) { tok = await p.evaluate(() => Promise.race([window.Capacitor.Plugins.Widget.pushToken(), new Promise(r => setTimeout(() => r({ error: 'ei vastausta 25 s' }), 25000))])); if (tok.token) break; console.log('laitetunnus, yritys', i + 1, JSON.stringify(tok)); await wait(10000); }
+console.log('laitetunnus', tok.token ? `saatu (${tok.token.length} merkkiä)` : JSON.stringify(tok)); assert.ok(tok.token, 'Firebase antaa laitetunnuksen');
 // Perheen ilmoitus sovelluksen ollessa kiinni: huomisen muistutus pois, ilmoitus näkyviin
 await p.click('#mNo').catch(() => {}); const day = await p.evaluate(() => { const L = window.Logic; return { d: L.ymd(L.at(Date.now(), 1, 12, 0)), today: L.ymd(Date.now()) }; });
 await d.shell('input keyevent 3'); await wait(1000); await d.shell(`am kill ${PKG}`);

@@ -3,6 +3,7 @@ name: Kauppaversio
 on:
   workflow_dispatch:
   push:
+    branches: [kauppaversio]
     paths: ['kauppa/**', '.github/workflows/kauppa.yml']
 
 permissions:

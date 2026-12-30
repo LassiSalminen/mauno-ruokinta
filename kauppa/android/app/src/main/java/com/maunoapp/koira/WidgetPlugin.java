@@ -30,6 +30,7 @@ public class WidgetPlugin extends Plugin {
         FirebaseMessaging.getInstance().getToken().addOnCompleteListener(t -> {
             JSObject r = new JSObject();
             if (t.isSuccessful()) r.put("token", t.getResult());
+            else r.put("error", String.valueOf(t.getException()));
             call.resolve(r);
         });
     }
