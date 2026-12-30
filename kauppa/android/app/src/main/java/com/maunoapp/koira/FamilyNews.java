@@ -24,10 +24,16 @@ import org.json.JSONObject;
 final class FamilyNews {
 
     private static final String CHANNEL = "perhe";
+    /** Sama kuin www/logic.js: LATE_MIN. */
+    private static final int LATE_MIN = 60;
 
     static void handle(Context c, Map<String, String> d) {
         try {
             String type = d.get("type"), who = d.get("name"), day = d.get("day");
+            if ("care".equals(type)) {
+                care(c, d, who);
+                return;
+            }
             int slot = Integer.parseInt(d.get("slot"));
             boolean feed = "feed".equals(type);
             if (!feed && !"undo".equals(type)) return;
@@ -57,18 +63,38 @@ final class FamilyNews {
                     p.edit().putString("widget", s.toString()).commit();
                     MealWidget.updateAll(c);
                 }
-                if (feed) cancelReminder(c, day, meal.getString("time"), slot, pid);
+                if (feed) {
+                    cancelReminder(c, day, meal.getString("time"), 0, String.valueOf(slot), pid);
+                    cancelReminder(c, day, meal.getString("time"), LATE_MIN, "l" + slot, pid);
+                }
             }
-            show(c, pet.getString("dog"), feed ? who + " antoi " + what + " klo " + at : who + " perui kirjauksen: " + what, (pid + day + slot).hashCode());
+            if (s.optBoolean("news", true)) show(c, pet.getString("dog"), feed ? who + " antoi " + what + " klo " + at : who + " perui kirjauksen: " + what, (pid + day + slot).hashCode());
         } catch (Exception e) {
             android.util.Log.w("Mauno", "perheen ilmoitus", e);
         }
     }
 
+    /** Joku merkitsi lääkkeen tai muun hoidon: tämän päivän muistutus pois, jotta sitä ei anneta kahdesti. */
+    private static void care(Context c, Map<String, String> d, String who) throws Exception {
+        String raw = c.getSharedPreferences("CapacitorStorage", Context.MODE_PRIVATE).getString("widget", null), pid = d.get("pet");
+        if (raw == null) return;
+        JSONObject s = new JSONObject(raw);
+        JSONArray pets = MealWidget.pets(s);
+        for (int i = 0; i < pets.length(); i++) {
+            JSONObject pet = pets.getJSONObject(i);
+            if (!pid.equals(pet.optString("id", "0"))) continue;
+            Date at = new Date(Long.parseLong(d.get("at")));
+            cancelReminder(c, new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(at), d.get("time").replace(':', '.'), 0, "c" + d.get("id"), pid);
+            String kind = d.get("kind"), what = "laake".equals(kind) ? "lääke" : "mato".equals(kind) ? "madotus" : "rokote".equals(kind) ? "rokotus" : "kynnet".equals(kind) ? "kynsien leikkuu" : "muu hoito";
+            if (s.optBoolean("news", true)) show(c, pet.getString("dog"), who + " merkitsi tehdyksi: " + what + " klo " + new SimpleDateFormat("HH.mm", Locale.ROOT).format(at), (pid + "c" + d.get("id")).hashCode());
+            return;
+        }
+    }
+
     /** Sama tunnus kuin www/logic.js: notifId. */
-    private static void cancelReminder(Context c, String day, String time, int slot, String pid) throws Exception {
-        long t = new SimpleDateFormat("yyyy-MM-dd HH.mm", Locale.ROOT).parse(day + " " + time).getTime();
-        int id = (pid + "|" + Math.round(t / 60000.0) + "|" + slot).hashCode() & 0x7fffffff;
+    private static void cancelReminder(Context c, String day, String time, int plusMin, String kind, String pid) throws Exception {
+        long t = new SimpleDateFormat("yyyy-MM-dd HH.mm", Locale.ROOT).parse(day + " " + time).getTime() + plusMin * 60000L;
+        int id = (pid + "|" + Math.round(t / 60000.0) + "|" + kind).hashCode() & 0x7fffffff;
         PendingIntent pi = PendingIntent.getBroadcast(c, id, new Intent(c, TimedNotificationPublisher.class), PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_MUTABLE);
         if (pi != null) {
             ((AlarmManager) c.getSystemService(Context.ALARM_SERVICE)).cancel(pi);

@@ -29,6 +29,7 @@ async function sharePush() {
   await call('push', { token }, fam.token); if (S.fam?.token === fam.token) { S.fam.push = token; persist(); }
 }
 
+const KEEP_DAYS = 365;
 const EMPTY = { pets: [], remind: true, fam: null, ready: false };
 let S = clone(EMPTY), loadFailed = false;
 try { const d = await load(); if (d) S = { ...clone(EMPTY), ...L.migrate(d) }; } catch (e) { console.warn(e); loadFailed = true; }
@@ -52,20 +53,20 @@ async function doSchedule() {
   if (!Notif) return;
   await Notif.registerActionTypes({ types: [{ id: 'ateria', actions: [{ id: 'annettu', title: 'Annettu', foreground: true }] }] });
   // Annetun aterian muistutus pois näkyvistä
-  const now = Date.now(), done = S.pets.flatMap(p => p.meals.flatMap((m, i) => L.doneFeed(p, L.ymd(now), i) ? [L.notifId(L.at(now, 0, ...m.time.split(':').map(Number)), i, p.id)] : []));
+  const now = Date.now(), done = S.pets.flatMap(p => p.meals.flatMap((m, i) => { const t = L.at(now, 0, ...m.time.split(':').map(Number)); return L.doneFeed(p, L.ymd(now), i) ? [L.notifId(t, i, p.id), L.lateId(t, i, p.id)] : []; }));
   for (const p of S.pets) for (const c of p.care || []) if (c.last?.d === L.ymd(now)) done.push(L.careId(c, c.last.d, p.id));
   if (done.length) await Notif.removeDeliveredNotificationsById({ ids: done });
   const { notifications: old } = await Notif.getPending();
-  const on = S.ready && S.remind && (await Notif.checkPermissions()).display === 'granted', list = on ? L.notifications(S, Date.now()) : [], keep = new Set(list.map(n => n.id));
+  const on = S.ready && (await Notif.checkPermissions()).display === 'granted', list = on ? L.notifications({ ...S, free: !pro() }, Date.now()) : [], keep = new Set(list.map(n => n.id));
   // Perutaan vain tarpeettomat. Samat tunnukset korvautuvat, joten muistutukset eivät ole hetkeäkään poissa.
   const gone = old.filter(n => !keep.has(n.id)); if (gone.length) await Notif.cancel({ notifications: gone.map(n => ({ id: n.id })) });
   if (list.length) await Notif.schedule({ notifications: list.map(n => ({ id: n.id, title: n.title, body: n.body, channelId: 'ruoka', ...(n.extra && { extra: n.extra, actionTypeId: 'ateria' }), isExactNotification: false, schedule: { at: new Date(n.at), allowWhileIdle: true } })) });
 }
 async function askPermission() {
-  if (!Notif || !S.remind) return;
+  if (!Notif) return;
   const p = await Notif.requestPermissions();
   if (cap.getPlatform() === 'android') await Notif.createChannel({ id: 'ruoka', name: 'Ruokamuistutukset', importance: 4, visibility: 1 });
-  if (p.display !== 'granted') { S.remind = false; toast('Muistutukset jäivät pois. Voit sallia ne puhelimen asetuksista.'); }
+  if (p.display !== 'granted') toast('Ilmoitukset jäivät pois. Voit sallia ne puhelimen asetuksista.');
 }
 
 /* ---------- perhe ---------- */
@@ -87,7 +88,7 @@ async function run() {
       if (S.fam?.token !== token) return false; // perheestä poistuttiin sillä välin
       const before = JSON.stringify(S), lost = Sync.merge(S, sent, res), first = !S.ready;
       if (first && S.pets.length) { S.ready = true; try { await askPermission(); } catch (e) { console.warn(e); } }
-      S = L.prune(S, Date.now()); const was = offline; offline = false;
+      S = L.prune(S, Date.now(), KEEP_DAYS); const was = offline; offline = false;
       if (before !== JSON.stringify(S)) persist();
       if (first && S.ready) { render(); toast('Olet perheessä. Näet nyt samat ruokinnat.'); } else if (before !== JSON.stringify(S) || was) refresh();
       for (const f of lost) if (f.slot != null && f.by !== S.fam.me) { const p = byId(f.pet); if (p) toast(`${who(f.by)} oli jo antanut: ${many() ? `${p.dog.name}, ` : ''}${L.mealName(p, f.slot).toLowerCase()} klo ${hm(f.t)}`); }
@@ -163,18 +164,24 @@ const ava = dog => dog.photo ? `<img src="${esc(dog.photo)}" alt="">` : L.isCat(
 /* ---------- etusivu ---------- */
 let view = 'home', shownDay = L.ymd(Date.now());
 function render() {
+  if (DOCS[view] && !S.fam?.child) return docView();
   if (!S.ready) return S.fam ? waiting() : wizard();
   if (S.fam?.child) return childView();
   if (view === 'add' || !S.pets.length) return wizard();
   if (cur && !P()) cur = null;
   if (view === 'settings') return settings();
+  if (view === 'premium') return premium();
+  if (view === 'history' && P()) return historyView();
   P() ? home() : all();
 }
-const nextMeal = (p, day) => p.meals.map((m, i) => i).filter(i => !L.doneFeed(p, day, i)).sort((a, b) => p.meals[a].time < p.meals[b].time ? -1 : 1)[0] ?? -1;
-const status = (p, day) => { const n = nextMeal(p, day); return n < 0 ? 'Kaikki ruoat annettu tänään' : `Seuraavaksi ${L.mealName(p, n).toLowerCase()} klo ${dot(p.meals[n].time)}`; };
-const isLate = (m, now) => now > L.at(now, 0, ...m.time.split(':').map(Number)) + 36e5;
+/** Seuraava ateria, jonka aika ei ole vielä ohi. */
+const nextMeal = (p, day) => p.meals.map((m, i) => i).filter(i => !L.doneFeed(p, day, i) && mealAt(p.meals[i]) + 36e5 >= Date.now()).sort((a, b) => p.meals[a].time < p.meals[b].time ? -1 : 1)[0] ?? -1;
+const status = (p, day) => { const n = nextMeal(p, day), now = Date.now(); return n < 0 ? (p.meals.every((_, i) => L.doneFeed(p, day, i)) ? 'Kaikki ruoat annettu tänään' : p.meals.some((m, i) => !L.doneFeed(p, day, i) && isLate(p, m, now)) ? 'Ruokaa ei ole vielä kirjattu' : 'Huomenna uusi päivä') : `Seuraavaksi ${L.mealName(p, n).toLowerCase()} klo ${dot(p.meals[n].time)}`; };
+const mealAt = m => L.at(Date.now(), 0, ...m.time.split(':').map(Number));
+/** Ennen sovelluksen käyttöönottoa olleita aterioita ei moitita kirjaamatta jääneiksi. */
+const isLate = (p, m, now) => now > mealAt(m) + 36e5 && !(p.began > mealAt(m));
 /** `mini`: kaikkien näkymän pieni nappi, jossa määrä on ajan perässä. */
-const mealBtns = (p, day, now, mini) => p.meals.map((m, i) => { const f = L.doneFeed(p, day, i), late = !f && isLate(m, now);
+const mealBtns = (p, day, now, mini) => p.meals.map((m, i) => { const f = L.doneFeed(p, day, i), late = !f && isLate(p, m, now);
   return `<button class="meal ${f ? 'done' : ''} ${late ? 'late' : ''}" data-meal="${i}" data-pet="${esc(p.id)}"${many() ? ` aria-label="${esc(`${p.dog.name}, ${L.mealName(p, i)}, ${f ? `annettu klo ${hm(f.t)}` : `klo ${dot(m.time)}, ei vielä annettu`}`)}"` : ''}><span class="ic">${f ? '✅' : L.TYPES[p.food.type].ic}</span><span class="t">${L.mealName(p, i)}<small>${mini ? (f ? `Klo ${hm(f.t)}${byTxt(f)}` : `${late ? 'Ei kirjattu' : `Klo ${dot(m.time)}`} · ${m.cups ? L.cupTxt(m.cups).replace(' ', '\u00a0') : `${nf(L.mealG(m, day), 0)}\u00a0g`}`) : f ? `Annettu klo ${hm(f.t)}${byTxt(f)}` : `Klo ${dot(m.time)}${late ? ', ei vielä kirjattu' : ''}`}</small></span>${mini ? '' : `<span class="g">${gTxt(p, f || L.portion(p, i, day)).replace(' · ', '<br>')}</span>`}</button>`; }).join('');
 const lowBar = (p, who = '') => { const st = stockOf(p); return st?.low ? `<div class="alert"><span>${who ? `${esc(who)}: ruoka` : 'Ruoka'} ${st.days < 1 ? 'on lopussa.' : `loppuu noin ${st.days} päivässä.`}</span><button data-act="bag" data-pet="${esc(p.id)}">Lisää ruokaa</button></div>` : ''; };
 const famBars = () => `${S.left ? '<div class="alert" role="alert"><span><b>Et ole enää perheessä.</b><br>Muut eivät näe kirjauksiasi, etkä sinä heidän. Tiedot jäivät tähän puhelimeen.</span><button data-act="seen">Selvä</button></div>' : ''}
@@ -188,7 +195,7 @@ function childView() {
   app.innerHTML = `<h1>${!S.pets.length ? 'Ei vielä lemmikkejä' : open ? 'Kuka saa ruokaa?' : 'Kaikki ovat syöneet! 🎉'}</h1>${famBars()}
     ${S.pets.map(p => `<section class="card"><div class="who"><span class="ava">${ava(p.dog)}</span><span><b>${esc(p.dog.name)}</b></span></div>${p.meals.map((m, i) => { const f = L.doneFeed(p, day, i);
       return `<button class="kid ${f ? 'given' : ''}" data-meal="${i}" data-pet="${esc(p.id)}" aria-label="${esc(`${p.dog.name}, ${L.mealName(p, i)}, ${f ? `annettu klo ${hm(f.t)}` : `klo ${dot(m.time)}, ei vielä annettu`}`)}"><span class="ic">${f ? '✅' : L.TYPES[p.food.type].ic}</span><span class="t">${L.mealName(p, i)}<small>${f ? `Annettu! Klo ${hm(f.t)}${byTxt(f)}` : `Klo ${dot(m.time)} · ${gTxt(p, L.portion(p, i, day))}`}</small></span></button>`; }).join('')}</section>`).join('')}
-    ${open ? '<p class="note" style="text-align:center">Paina nappia, kun olet antanut ruoan.</p>' : ''}<button class="quiet" data-act="adult">Aikuiselle</button>`;
+    ${open ? '<p class="note" style="text-align:center">Paina nappia, kun olet antanut ruoan.</p>' : ''}<button class="line" data-act="notifs">🔔 Muistutukset</button><button class="quiet" data-act="adult">Aikuiselle</button>`;
 }
 function childMeal(p, i) {
   const f = L.doneFeed(p, shownDay, i), name = L.mealName(p, i);
@@ -196,6 +203,14 @@ function childMeal(p, i) {
   if (f.by !== S.fam.me) return toast(label(p, `${name} on jo annettu. Älä anna uudestaan.`));
   modal(label(p, `${name} on jo annettu`), '<p>Painoitko vahingossa?</p>', 'En antanut ruokaa', () => delFeed(p.id, f.id, 'Kirjaus poistettu'));
 }
+/* ---------- ilmoitukset: jokainen puhelin valitsee omansa ---------- */
+const NOTIFS = { meal: ['Ruoka-ajat', 'Kun on aika antaa ruoka'], late: ['Antamatta jäänyt ruoka', 'Jos ruokaa ei ole kirjattu tunnin kuluttua'], care: ['Hoito', 'Lääkkeet, madotus, rokotukset ja kynnet'], stock: ['Ruoka loppuu', 'Ajoissa ennen kuin pussi on tyhjä'], news: ['Perheen kirjaukset', 'Kun joku muu antaa ruoan tai merkitsee hoidon'] };
+const notifRows = () => `${L.KINDS.filter(k => pro() || k !== 'stock').filter(k => k !== 'news' || (S.fam && cap?.getPlatform?.() !== 'ios')).map(k => `<label class="chk"><input type="checkbox" data-notif="${k}" ${L.wants(S, k) ? 'checked' : ''}><span>${NOTIFS[k][0]}<small>${NOTIFS[k][1]}</small></span></label>`).join('')}${pro() || S.fam?.child ? '' : '<button type="button" class="line" data-go="premium">🔒 Muistutus ruoan loppumisesta kuuluu Premiumiin</button>'}<p class="miss" id="nBlock" role="status"></p>`;
+/** Jos puhelin estää ilmoitukset, valinnoista ei ole apua, joten se kerrotaan. */
+async function notifBlock() { if (Notif && $('nBlock') && (await Notif.checkPermissions()).display === 'denied' && $('nBlock')) $('nBlock').textContent = 'Puhelin estää ilmoitukset. Salli ne puhelimen asetuksista: Sovellukset, Nomps, Ilmoitukset.'; }
+document.addEventListener('change', async e => { const k = e.target.dataset?.notif; if (!k) return; const on = e.target.checked;
+  L.setWant(S, k, on); if (D && k === 'meal') D.remind = D0.remind = on;
+  if (on) try { await askPermission(); } catch (x) { console.warn(x); } persist(); notifBlock().catch(console.warn); });
 /** Laskutehtävä pitää pienen lapsen poissa aikuisen toiminnoista. */
 function adult() {
   const n = () => 6 + Math.floor(Math.random() * 4), a = n(), b = n();
@@ -204,6 +219,61 @@ function adult() {
     setTimeout(() => modal('Lapsen puhelin', `<p>Voit poistaa perheen tiedot tästä puhelimesta. Aikuinen voi kutsua lapsen myöhemmin uudestaan.</p>${PRIVACY}`, 'Poista tiedot', () => { call('poistu').then(() => { S = clone(EMPTY); cur = null; persist(); render(); }).catch(() => toast(NET)); }), 0); });
 }
 const PRIVACY = `<a class="link" href="${API}/tietosuoja" target="_blank" rel="noopener">Tietosuojaseloste</a>`;
+
+/* ---------- Premium: tilausnäkymä, ehdot, historia ja paino ----------
+   Lukot ja ostaminen kytkeytyvät päälle vasta, kun kauppalaskutus on rakennettu. Siihen asti kaikki on auki kaikille. */
+const SHOP = window.NOMPS_SHOP === true, pro = () => !SHOP || !!S.pro;
+const PLANS = { yksin: { name: 'Yksin', who: 'Premium omaan puhelimeesi', kk: 2.99, v: 19.99 }, perhe: { name: 'Perhe', who: 'Premium kaikille perheen puhelimille', kk: 4.99, v: 29.99 } };
+const eur = x => `${x.toFixed(2).replace('.', ',')} €`, saved = p => p.kk * 12 - p.v, savePct = p => Math.floor(saved(p) / (p.kk * 12) * 100);
+let plan = 'perhe', term = 'v', trail = [], shown = 30;
+const show = to => { if (S.ready) D = null; app.oninput = null; shown = 30; view = to; render(); scrollTo(0, 0); };
+/** Alanäkymästä palataan sinne, mistä tultiin. */
+const go = to => { if (view !== to) trail.push(view === 'add' ? 'home' : view); show(to); }, goBack = () => show(trail.pop() || 'home');
+const UP = '<button class="icon" data-act="back" aria-label="Takaisin">←</button>';
+const COMPARE = [['Lemmikkejä', '1', 'Kaikki'], ['Ruokinnan kirjaus ja perhejako', '✓', '✓'], ['Ruokalista ja viivakoodi', '✓', '✓'], ['Ruoka- ja hoitomuistutukset', '✓', '✓'], ['Ilmoitus, kun muu perhe kirjaa', '✓', '✓'], ['Muistutus, kun ruoka loppuu', '–', '✓'], ['Painon seuranta', '–', '✓'], ['Historia', '30 päivää', '1 vuosi']];
+const yes = v => v === '✓' ? '<span aria-label="kuuluu">✓</span>' : v === '–' ? '<span aria-label="ei kuulu">–</span>' : v;
+function premium() {
+  const p = PLANS[plan], opt = (k, title, big, small, badge = '') => `<button type="button" class="plan ${k === 'v' ? 'best' : ''}" data-term="${k}" aria-pressed="${term === k}">${badge}<span><b>${title}</b><small>${small}</small></span><strong>${big}</strong></button>`;
+  app.innerHTML = `<header class="top">${UP}<div><h1>Nomps Premium</h1></div></header>
+    <p>Kaikki lemmikit, paino ja ruokavarasto samassa paikassa.</p>
+    <div class="chips" data-plan>${Object.entries(PLANS).map(([k, x]) => `<button type="button" class="chip" data-v="${k}" aria-pressed="${k === plan}">${x.name}</button>`).join('')}</div>
+    <p class="note" style="text-align:center">${p.who}</p>
+    ${opt('v', 'Vuosi', `${eur(p.v)}<small>vuodessa</small>`, `Säästät ${eur(saved(p))} vuodessa`, `<em>Säästä ${savePct(p)} %</em>`)}
+    ${opt('kk', 'Kuukausi', `${eur(p.kk)}<small>kuukaudessa</small>`, `Vuodessa yhteensä ${eur(p.kk * 12)}`)}
+    <button class="pri buy" data-act="buy" ${SHOP ? '' : 'disabled'}>${SHOP ? `Tilaa, ${eur(p[term])} ${term === 'v' ? 'vuodessa' : 'kuukaudessa'}` : 'Tulossa pian'}</button>
+    ${SHOP ? '' : '<p class="alert">Ostaminen avautuu, kun Nomps on sovelluskaupassa. Siihen asti kaikki Premium-ominaisuudet ovat käytössäsi ilmaiseksi.</p>'}
+    <button class="line" data-act="back">Jatka ilmaisella</button>
+    <p class="note">Tilaus uusiutuu automaattisesti ${term === 'v' ? 'vuoden' : 'kuukauden'} välein samaan hintaan (${eur(p[term])}), kunnes perut sen. Voit perua milloin vain sovelluskaupan tilauksista, ja Premium toimii maksetun kauden loppuun. Nompsia voi käyttää myös ilman tilausta.</p>
+    <section class="card"><table class="cmp"><thead><tr><th><span class="vh">Ominaisuus</span></th><th>Ilmainen</th><th>Premium</th></tr></thead><tbody>${COMPARE.map(([t, a, b]) => `<tr><th>${t}</th><td>${yes(a)}</td><td>${yes(b)}</td></tr>`).join('')}</tbody></table></section>
+    <div class="links">${docLinks()}<a class="link" href="https://play.google.com/store/account/subscriptions" target="_blank" rel="noopener">Hallitse tai peru tilaus</a></div>`;
+  app.querySelector('[data-plan]').onclick = e => { const b = e.target.closest('[data-v]'); if (b) { plan = b.dataset.v; premium(); app.querySelector(`[data-v=${plan}]`).focus(); } };
+  app.querySelectorAll('[data-term]').forEach(b => b.onclick = () => { term = b.dataset.term; premium(); app.querySelector(`[data-term=${term}]`).focus(); });
+}
+/** Kauppalaskutus liitetään tähän, kun kehittäjätili on olemassa. */
+function buy() { toast('Ostaminen ei ole vielä käytössä. Mitään ei veloitettu.'); }
+const lock = txt => `<button class="promo" data-go="premium"><span><b>🔒 ${txt}</b><small>Kuuluu Nomps Premiumiin</small></span><span aria-hidden="true">›</span></button>`;
+/** Etusivun banneri näkyy vasta viikon käytön jälkeen, ja sen voi sulkea pysyvästi. */
+const adBar = () => pro() || S.noAd || !(Date.now() - Math.min(...S.pets.map(p => p.began || 0)) > 7 * L.DAY) ? '' : `<div class="promo"><button class="bare" data-go="premium"><b>Nomps Premium</b><small>Vuositilauksella säästät ${savePct(PLANS.perhe)} %</small></button><button class="icon" data-act="noAd" aria-label="Sulje mainos">✕</button></div>`;
+const premCard = () => `<button class="promo" data-go="premium"><span><b>Nomps Premium</b><small>${SHOP ? S.pro ? 'Käytössä' : `Vuositilauksella säästät ${savePct(PLANS.perhe)} %` : 'Tulossa. Nyt kaikki on käytössäsi ilmaiseksi.'}</small></span><span aria-hidden="true">›</span></button>`;
+const DOCS = { kayttoehdot: 'Käyttöehdot', tilausehdot: 'Tilausehdot' };
+const docLinks = () => Object.entries(DOCS).map(([k, t]) => `<button class="link bare" data-go="${k}">${t}</button>`).join('') + PRIVACY;
+/** Ehdot ovat sovelluksen mukana, joten ne aukeavat myös ilman verkkoa. */
+async function docView() {
+  const v = view; app.innerHTML = `<header class="top">${UP}<div><h1>${DOCS[v]}</h1></div></header><div class="doc card"></div>`;
+  try { const d = new DOMParser().parseFromString(await (await fetch(`${v}.html`)).text(), 'text/html'); d.querySelector('h1').remove(); if (view === v) app.querySelector('.doc').append(...d.querySelector('main').childNodes); } catch (e) { console.warn(e); if (view === v) app.querySelector('.doc').textContent = 'Ehtoja ei voitu avata.'; }
+}
+const weightChart = w => { if (w.length < 2) return ''; const t = w.map(x => +new Date(`${x[0]}T12:00`)), k = w.map(x => x[1]), lo = Math.min(...k), hi = Math.max(...k), X = i => 8 + (t[i] - t[0]) / (t.at(-1) - t[0]) * 304, Y = i => 82 - (hi > lo ? (k[i] - lo) / (hi - lo) : .5) * 64;
+  return `<svg viewBox="0 0 320 92" role="img" aria-label="Paino ${nf(k[0])} kilosta ${nf(k.at(-1))} kiloon"><polyline points="${w.map((_, i) => `${X(i).toFixed(1)},${Y(i).toFixed(1)}`).join(' ')}" fill="none" stroke="var(--pri)" stroke-width="3" stroke-linejoin="round"/>${w.map((_, i) => `<circle cx="${X(i).toFixed(1)}" cy="${Y(i).toFixed(1)}" r="4.5" fill="var(--pri)"/>`).join('')}</svg><div class="row note"><span>${fin(w[0][0])} ${nf(k[0])} kg</span><span>${fin(w.at(-1)[0])} ${nf(k.at(-1))} kg</span></div>`; };
+function historyView() {
+  const p = P(), now = Date.now(), since = L.firstDay(p, now), cap = pro() ? KEEP_DAYS : 30, rows = [], w = p.dog.w || []; let more = false;
+  for (let k = 0; k < cap; k++) { const d = L.ymd(L.at(now, -k, 12, 0)); if (d < since) break; if (k >= shown) { more = true; break; }
+    const fs = L.feedsOf(p, d), n = p.meals.filter((_, i) => L.doneFeed(p, d, i)).length;
+    rows.push(`<div class="day"><span><b>${k ? k === 1 ? 'Eilen' : fin(d) : 'Tänään'}</b><small>${fs.map(f => `${hm(f.t)}${byTxt(f).replace(' · ', ' ')}`).join(', ') || 'Ei kirjauksia'}</small></span><b class="${n >= p.meals.length ? 'ok' : ''}">${n}/${p.meals.length}</b></div>`); }
+  const old = !pro() && since < L.ymd(L.at(now, -30, 12, 0));
+  app.innerHTML = `<header class="top">${UP}<div><h1>${esc(p.dog.name)}</h1><p class="note">Historia ja paino</p></div></header>
+    ${pro() ? `<section class="card"><div class="row"><h2>Paino</h2><b class="big">${nf(p.dog.kg)} kg</b></div>${weightChart(w) || '<p class="note">Punnitse esimerkiksi kerran kuussa, niin näet muutoksen käyränä.</p>'}<button class="line" data-act="weigh">＋ Uusi punnitus</button></section>` : lock('Seuraa painoa käyränä')}
+    <section class="card"><h2>Ruokinnat</h2>${rows.join('')}${more ? '<button class="line" data-act="more">Näytä lisää</button>' : ''}</section>${old ? lock('Näytä koko vuoden historia') : ''}`;
+}
 
 /* ---------- hoito: lääkkeet, madotus, rokotukset ja kynnet ---------- */
 const fin = day => { const [y, m, d] = day.split('-').map(Number); return `${d}.${m}.${y === new Date().getFullYear() ? '' : y}`; };
@@ -224,7 +294,7 @@ function careEdit(id) {
   modal(c ? 'Muokkaa muistutusta' : 'Uusi muistutus', `${sel('Mitä?', 'kind', Object.entries(L.CARE).map(([k, t]) => [k, `${t.ic} ${t.name}`]), x.kind)}${input('Nimi (vapaaehtoinen)', 'name', x.name, 'maxlength="40" autocomplete="off" placeholder="esim. valmisteen nimi"')}
     <div class="two">${input('Seuraava', 'next', x.next, `type="date" ${c && !c.next ? '' : 'required'}`)}${input('Kello', 'time', x.time, 'type="time" required')}</div>${sel('Toistuu', 'every', Object.entries(L.EVERY), x.every)}<p class="note">Noudata eläinlääkärin ja pakkauksen ohjetta.</p>${c ? '<button type="button" class="line danger" id="cDel">Poista muistutus</button>' : ''}`, 'Tallenna',
     v => { const q = byId(pid); if (!q) return render(); const n = { ...(q.care || []).find(y => y.id === id), id: id || rid().slice(-12), kind: v.kind, name: v.name.trim(), next: v.next, time: v.time, every: v.every };
-      q.care = (q.care || []).filter(y => y.id !== n.id).concat(n); save(); render(); if (!S.remind) toast('Muistutukset ovat pois päältä. Saat ne päälle asetuksista.'); },
+      q.care = (q.care || []).filter(y => y.id !== n.id).concat(n); save(); render(); if (!L.wants(S, 'care')) toast('Hoitomuistutukset ovat pois päältä. Saat ne päälle asetuksista.'); else askPermission().then(schedule).catch(console.warn); },
     el => { if (!c) el.querySelector('[name=kind]').onchange = e => { el.querySelector('[name=every]').value = L.CARE[e.target.value].every; };
       if (c) el.querySelector('#cDel').onclick = () => { closeModal(); const q = byId(pid); if (q) { q.care = q.care.filter(y => y.id !== id); save(); } render(); toast('Muistutus poistettu', () => { const r = byId(pid); if (r) { r.care = (r.care || []).concat(c); save(); } render(); }); }; });
 }
@@ -233,7 +303,7 @@ function all() {
   const now = Date.now(), day = shownDay = L.ymd(now), open = S.pets.reduce((a, p) => a + p.meals.filter((_, i) => !L.doneFeed(p, day, i)).length, 0);
   app.innerHTML = `<header class="top"><div><h1>Tänään</h1><p class="note">${open ? `${open} ${open === 1 ? 'ateria' : 'ateriaa'} antamatta` : 'Kaikki ruoat annettu tänään'}</p></div>${GEAR}</header>
     ${S.pets.filter(p => L.bagOwner(p, S.pets) === p).map(p => lowBar(p, names(L.eaters(p, S.pets)))).join('')}${famBars()}
-    ${S.pets.map(p => `<section class="card pet"><button class="who" data-open="${esc(p.id)}"><span class="ava">${ava(p.dog)}</span><span><b>${esc(p.dog.name)}</b><small>${status(p, day)}</small></span><span aria-hidden="true">›</span></button><div class="meals">${mealBtns(p, day, now, true)}</div>${careBtns(p, day)}</section>`).join('')}
+    ${S.pets.map(p => `<section class="card pet"><button class="who" data-open="${esc(p.id)}"><span class="ava">${ava(p.dog)}</span><span><b>${esc(p.dog.name)}</b><small>${status(p, day)}</small></span><span aria-hidden="true">›</span></button><div class="meals">${mealBtns(p, day, now, true)}</div>${careBtns(p, day)}</section>`).join('')}${adBar()}
     ${famAsk()}${ADD}`;
 }
 /** Yhden lemmikin näkymä. */
@@ -244,7 +314,7 @@ function home() {
     return `<div>${WD[new Date(t).getDay()]}<b class="${n === p.meals.length ? 'ok' : ''}">${n}/${p.meals.length}</b></div>`; }).join('');
   app.innerHTML = `<header class="top">${many() ? '<button class="icon" data-go="all" aria-label="Kaikki lemmikit">←</button>' : ''}<div class="ava">${ava(p.dog)}</div><div><h1>${esc(p.dog.name)}</h1><p class="note">${status(p, day)}</p></div>${GEAR}</header>
     ${lowBar(p)}${p.news ? '<div class="alert"><span>Ruoan tiedot löytyivät. Tarkista päivän määrä.</span><button data-go="settings">Tarkista</button></div>' : ''}${famBars()}
-    ${mealBtns(p, day, now)}${careBtns(p, day)}
+    ${mealBtns(p, day, now)}${careBtns(p, day)}${adBar()}
     ${many() ? '' : famAsk()}
     <section class="card"><div class="row"><h2>Tänään annettu</h2><b>${cup ? `${nf(given, 2)} / ${nf(total, 2)} kuppia` : `${nf(given, 0)} / ${nf(total, 0)} g`}</b></div><div class="bar"><i style="width:${Math.min(100, total ? given / total * 100 : 0)}%"></i></div>
       ${extra.map(f => `<div class="row"><span>Lisäannos klo ${hm(f.t)} · ${gTxt(p, f)}${byTxt(f)}</span><button class="line" data-del="${esc(f.id)}">Poista</button></div>`).join('')}
@@ -254,7 +324,7 @@ function home() {
         : weigh ? '<p class="note">Kerro, paljonko yksi kupillinen painaa, niin näet milloin ruoka loppuu.</p><button class="line" data-act="cup">Lisää kupin paino</button>' : '<p class="note">Kerro, paljonko ruokaa on, niin näet milloin se loppuu.</p>'}
       ${weigh ? '' : `<div class="acts"><button class="${st ? '' : 'pri'}" data-act="bag">＋ Uusi pakkaus</button>${st ? '<button class="line" data-act="fix">Korjaa määrä</button>' : ''}</div>`}</section>
     ${careCard(p)}
-    <section class="card"><h2>Viimeiset 7 päivää</h2><div class="week">${week}</div></section>${many() ? '' : ADD}`;
+    <section class="card"><h2>Viimeiset 7 päivää</h2><div class="week">${week}</div><button class="line" data-go="history">Historia ja paino</button></section>${many() ? '' : ADD}`;
 }
 const rid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const label = (p, txt) => many() ? `${p.dog.name}: ${txt[0].toLowerCase()}${txt.slice(1)}` : txt;
@@ -277,11 +347,15 @@ function amount(v, cups) { const x = L.num(v) || 0, n = cups ? Math.round(x * 10
 const setStock = (pid, g, kg) => { const p = byId(pid); if (!p) return render(); const o = L.bagOwner(p, S.pets); if (kg) o.bagKg = kg; o.stock = { g, t: Date.now() }; save(); render(); };
 const ACT = {
   widget: async () => { const r = await Widget.add().catch(() => null); if (!r?.ok) toast('Paina kotinäyttöä pitkään, valitse Widgetit ja etsi Nomps.'); },
-  add: () => { D = null; step = 0; view = 'add'; render(); scrollTo(0, 0); },
+  weigh: () => { const id = P().id; modal('Uusi punnitus', field('Paino tänään', 'kg', '', 'kg'), 'Tallenna', v => { const p = byId(id), kg = L.num(v.kg); if (!p) return render(); if (!(kg > 0 && kg <= L.maxKg(p.dog))) { toast('Tarkista paino.'); return false; }
+    const old = p.dog.kg; p.dog = L.addWeight(p.dog, L.ymd(Date.now()), kg); save(); render(); toast(Math.abs(kg / old - 1) >= 0.05 ? 'Paino muuttui selvästi. Tarkista ruoan määrä asetuksista.' : 'Paino tallennettu'); }); },
+  more: () => { shown += 60; render(); }, noAd: () => { S.noAd = true; save(); render(); }, buy: () => buy(), back: () => goBack(),
+  notifs: () => { modal('Muistuta minua', notifRows(), 'Valmis', () => {}, el => { el.querySelector('#mNo').hidden = true; }); notifBlock().catch(console.warn); },
+  add: () => { if (!pro() && S.pets.length) return go('premium'); D = null; step = 0; view = 'add'; render(); scrollTo(0, 0); },
   seen: () => { S.left = false; save(); render(); },
   invite: () => invite(), inviteChild, adult, care: () => careEdit(), join: () => join(), noFam: () => { S.noFam = true; save(); render(); },
   leave: () => modal('Poistutaanko perheestä?', '<p>Tähän puhelimeen jää kopio tiedoista, mutta et enää näe muiden kirjauksia.</p>', 'Poistu', () => { call('poistu').then(() => { S.fam = null; persist(); render(); toast('Poistuit perheestä.'); }).catch(() => toast(NET)); }),
-  cup: () => { const id = P().id; modal('Kupin paino', `${field('Yksi kupillinen painaa', 'cup', '', 'g')}<p class="note">Punnitse keittiövaa’alla yksi kupillinen ruokaa ilman kuppia.</p>`, 'Tallenna', v => { const g = Math.round(L.num(v.cup) || 0); if (!goodCup(g)) { toast('Tarkista paino: 5–1000 g.'); return false; } const p = byId(id); if (p) { for (const q of L.eaters(p, S.pets)) { q.food = { ...q.food, cup: g }; L.settle(q); } save(); } render(); }); },
+  cup: () => { const id = P().id; modal('Milloin ruoka loppuu?', `${field('Yksi kupillinen painaa', 'cup', '', 'g')}<p class="note">Punnitse keittiövaa’alla yksi kupillinen ruokaa ilman kuppia.</p>${stockOf(P()) || L.bagOwner(P(), S.pets).stock ? '' : field('Paljonko ruokaa on nyt? (vapaaehtoinen)', 'kg', '', 'kg')}`, 'Tallenna', v => { const g = Math.round(L.num(v.cup) || 0); if (!goodCup(g)) { toast('Tarkista paino: 5–1000 g.'); return false; } const p = byId(id); if (p) { for (const q of L.eaters(p, S.pets)) { q.food = { ...q.food, cup: g }; L.settle(q); } const kg = L.num(v.kg); if (kg > 0) setStock(id, kg * 1000, kg); else save(); } render(); }); },
   extra: () => { const id = P().id, cup = L.isCup(P()); modal('Lisäannos', field(cup ? 'Montako kuppia annoit?' : 'Paljonko annoit?', 'g', '', cup ? '' : 'g'), 'Kirjaa', v => { const n = amount(v.g, cup); if (!n) return false; const p = byId(id); if (p) addFeed(p, { slot: null, ...(cup ? L.cupPortion(p, n) : { g: n }) }, 'Lisäannos kirjattu'); else render(); }); },
   bag: pid => { const p = byId(pid) || P(), id = p.id, kg0 = L.bagOwner(p, S.pets).bagKg; modal('Uusi pakkaus', `${field('Paljonko ruokaa tuli lisää?', 'kg', comma(kg0), 'kg')}<p class="note">Lisätään jäljellä olevan ruoan päälle.</p>`, 'Lisää', v => { const kg = L.num(v.kg); if (!(kg > 0)) { toast('Anna määrä kiloina.'); return false; }
     const q = byId(id); if (!q) return render(); setStock(id, (stockOf(q)?.g || 0) + kg * 1000, kg); toast(`${nf(kg)} kg lisätty`); }); },
@@ -300,7 +374,7 @@ const bagPet = () => bagOpts().find(p => p.id === D.dog.bag);
 const dogForm = () => `${chips('kind', [['koira', '🐶 Koira'], ['kissa', '🐱 Kissa']], kissa() ? 'kissa' : 'koira')}
   ${input('Nimi', 'name', D.dog.name, `maxlength="30" autocomplete="off" placeholder="esim. ${kissa() ? 'Misu' : 'Musti'}"`)}
   <div><p class="note" style="margin-bottom:6px">Ikä</p>${chips('age', [['pentu', 'Pentu'], ['aikuinen', 'Aikuinen'], ['seniori', 'Seniori']], D.dog.age)}</div>
-  ${field('Paino', 'kg', comma(D.dog.kg), 'kg')}${D.dog.age === 'pentu' ? '' : check('active', D.dog.active, kissa() ? 'Ulkoilee paljon eikä ole leikattu' : 'Liikkuu paljon joka päivä')}`;
+  ${field('Paino', 'kg', comma(D.dog.kg), 'kg', 'placeholder="Arvio riittää"')}${D.dog.age === 'pentu' ? '' : check('active', D.dog.active, kissa() ? 'Ulkoilee paljon eikä ole leikattu' : 'Liikkuu paljon joka päivä')}`;
 const foodForm = () => { const o = bagOpts(), b = bagPet(), pick = o.length ? `<div><p class="note" style="margin-bottom:6px">Kenen pakkauksesta?</p>${chips('bag', [['', 'Oma ruoka'], ...o.map(p => [p.id, `Sama kuin ${esc(p.dog.name)}`])], b?.id || '')}</div>` : '';
   return b ? `${pick}<p class="note">${L.TYPES[b.food.type].ic} Ruoan tiedot ja jäljellä oleva määrä ovat yhteisiä.</p>` : pick + ownFood(); };
 /* Ruokalista tulee sovelluksen mukana. Uudempi haetaan palvelimelta enintään kerran päivässä, eikä haussa lähetetä mitään tietoja. */
@@ -336,10 +410,12 @@ async function scan() {
   D.ean = /^\d{8,14}$/.test(code) ? code : ''; toast(r ? `Tämä on ${r[3] === 'c' ? 'kissan' : 'koiran'} ruokaa: ${r[1]} ${r[2]}` : 'Tätä viivakoodia ei ole vielä listalla. Kirjoita ruoan nimi.'); app.querySelector('[name=q]')?.focus();
 }
 let redrawFood = () => {};
-function pickFood(r) { D.food = L.foodFrom(r); D.q = ''; D.ean = ''; suggest(); redrawFood(); }
-const foodName = () => D.food.name ? `<div class="row hit on"><span><b>${esc(D.food.name)}</b><small>${D.food.kcal100 ? `${nf(D.food.kcal100, 0)} kcal / 100 g` : 'Tiedot täydennetään myöhemmin. Siihen asti käytetään tyypillistä arvoa.'}</small></span><button type="button" class="line" id="foodX">Vaihda</button></div>`
-  : `<label class="f">Mikä ruoka?<input name="q" value="${esc(D.q || '')}" autocomplete="off" maxlength="60" placeholder="Merkki tai nimi, esim. ${kissa() ? 'Whiskas' : 'Hau-Hau'}"></label><div id="hits" class="hits">${hitRows()}</div>${Scan ? '<button type="button" class="line" id="scan">📷 Skannaa viivakoodi</button>' : ''}`;
-const ownFood = () => `${foodName()}${chips('type', Object.entries(L.TYPES).map(([k, t]) => [k, `${t.ic}<br>${t.name}`]), D.food.type)}
+function pickFood(r) { D.food = L.foodFrom(r); delete D.dog.guide; D.q = ''; D.ean = ''; suggest(); redrawFood(); }
+const foodName = () => D.food.name ? `<div class="row hit on"><span><b>${esc(D.food.name)}</b><small>${D.food.kcal100 ? `${nf(D.food.kcal100, 0)} kcal / 100 g` : 'Täydennämme tiedot myöhemmin.'}</small></span><button type="button" class="line" id="foodX">Vaihda</button></div>`
+  : `<label class="f">Mikä ruoka?<input name="q" value="${esc(D.q || '')}" autocomplete="off" maxlength="60" placeholder="Merkki tai nimi, esim. ${kissa() ? 'Whiskas' : 'Hau-Hau'}"></label><div id="hits" class="hits">${hitRows()}</div>${Scan ? '<button type="button" class="line" id="scan">📷 Skannaa viivakoodi</button>' : ''}${D.id ? '' : '<p class="note">Voit lisätä ruoan nimen myös myöhemmin.</p>'}`;
+/** Kun ruokaa ei ole listalla, päivän määrä luetaan pussin ruokintataulukosta. */
+const guideForm = () => D.food.name && (D.food.ask || D.food.miss || L.guideG(D.dog)) ? `<div>${field(`Pussin ohje, kun paino on ${nf(D.dog.kg)} kg`, 'guide', L.guideG(D.dog) || '', 'g / päivä')}<p class="note" style="margin-top:8px">Katso ruokintataulukko pussin kyljestä. Jos siinä lukee esimerkiksi 150–180 g, kirjoita 165. Voit myös jättää tyhjäksi, niin laskemme arvion.</p></div>` : '';
+const ownFood = () => `${foodName()}${guideForm()}${chips('type', Object.entries(L.TYPES).map(([k, t]) => [k, `${t.ic}<br>${t.name}`]), D.food.type)}
   <details id="own" ${D.own ? 'open' : ''}><summary>Täytä tiedot itse</summary><div>${field('Energia pakkauksen kyljestä (vapaaehtoinen)', 'kcal', comma(D.food.kcal100 && (D.unit === 'kcalkg' ? D.food.kcal100 * 10 : D.food.kcal100)), '')}<div style="margin-top:8px">${chips('unit', [['kcal100', 'kcal / 100 g'], ['kcalkg', 'kcal / kg']], D.unit)}</div></div>
   <p class="note" id="kcalNote"></p>
   ${D.food.type === 'kuiva' ? `${field('1 dl ruokaa painaa (vapaaehtoinen)', 'dl', comma(D.food.dl), 'g')}<p class="note">Täytä, jos mittaat ruoan desilitroina.</p>` : ''}</details>`;
@@ -351,12 +427,12 @@ function setMode() {
   const g = !D.auto && D.food.cup ? null : L.splitDay(L.suggestDayG(D.dog, D.food) || 0, D.meals.length);
   D.meals = D.meals.map((m, i) => ({ time: m.time, g: g ? g[i] : L.cupsG(D.food, m.cups) }));
 }
-const cupRows = () => `<p class="note">Käytä samaa kuppia joka kerta.</p>${D.meals.map((m, i) => `<div class="mrow cups"><b>${L.mealName(D, i)}</b><input type="time" name="time${i}" value="${m.time}" aria-label="${L.mealName(D, i)}: kellonaika" required><div class="step" role="group" aria-label="${L.mealName(D, i)}: kuppeja"><button type="button" class="line" data-step="-1" data-i="${i}" aria-label="Vähemmän">−</button><b id="cup${i}" role="status">${L.cupTxt(m.cups)}</b><button type="button" class="line" data-step="1" data-i="${i}" aria-label="Enemmän">＋</button></div></div>`).join('')}
-  <details id="cupMore" ${D.food.cup || D.cupOpen ? 'open' : ''}><summary>Kupin paino grammoina (vapaaehtoinen)</summary><div>${field('Yksi kupillinen painaa', 'cup', comma(D.food.cup), 'g')}</div><p class="note" id="cupNote"></p></details>`;
+const cupRows = () => `<p class="note"><b id="cupEst"></b> Käytä samaa kuppia joka kerta.</p>${D.meals.map((m, i) => `<div class="mrow cups"><b>${L.mealName(D, i)}</b><input type="time" name="time${i}" value="${m.time}" aria-label="${L.mealName(D, i)}: kellonaika" required><div class="step" role="group" aria-label="${L.mealName(D, i)}: kuppeja"><button type="button" class="line" data-step="-1" data-i="${i}" aria-label="Vähemmän">−</button><b id="cup${i}" role="status">${L.cupTxt(m.cups)}</b><button type="button" class="line" data-step="1" data-i="${i}" aria-label="Enemmän">＋</button></div></div>`).join('')}
+  <details id="cupMore" ${D.food.cup || D.cupOpen || L.guideG(D.dog) ? 'open' : ''}><summary>Kupin paino grammoina (vapaaehtoinen)</summary><div>${field('Yksi kupillinen painaa', 'cup', comma(D.food.cup), 'g')}</div><p class="note" id="cupNote"></p></details>`;
 const mealForm = () => { setMode(); const cup = L.isCup(D); return `<div><p class="note" style="margin-bottom:6px">Montako kertaa päivässä?</p>${chips('n', [1, 2, 3, 4].map(n => [n, n]), D.meals.length)}</div>
   ${D.food.type === 'kuiva' ? `<div><p class="note" style="margin-bottom:6px">Miten mittaat ruoan?</p>${chips('mode', [['kuppi', 'Mittakupilla'], ['g', 'Grammoina']], cup ? 'kuppi' : 'g')}</div>` : ''}
   ${cup ? cupRows() : gramRows()}
-  ${check('remind', D.remind, 'Muistuta ruoka-aikoina')}
+  ${S.ready ? '' : check('remind', D.remind, 'Muistuta ruoka-aikoina')}
   ${D.food.type === 'raaka' ? check('thaw', D.thaw, 'Muistuta klo 19 ottamaan huomisen ruoka sulamaan') : ''}`; };
 const gramRows = () => `
   ${field('Ruokaa päivässä', 'dayG', L.dayG(D) || '', 'g')}<p class="note" id="dayNote"></p>
@@ -365,19 +441,21 @@ const gramRows = () => `
 function suggest() { if (!D.auto) return; const g = L.suggestDayG(D.dog, D.food); const parts = g ? L.splitDay(g, D.meals.length) : null; D.meals.forEach((m, i) => { m.g = parts ? parts[i] : 0; }); }
 function notes() {
   if ($('kcalNote')) { const k = D.food.kcal100; $('kcalNote').textContent = !k ? `Jos jätät tyhjäksi, käytetään tyypillistä arvoa ${L.TYPES[D.food.type].kcal} kcal / 100 g.` : k < 20 || k > 900 ? 'Tarkista luku ja yksikkö. Arvo näyttää epätavalliselta.' : ''; }
-  if ($('cupNote')) { const g = L.suggestDayG(D.dog, D.food), c = D.food.cup; $('cupNote').textContent = `${!c ? 'Punnitse yksi kupillinen, niin näet grammat ja milloin ruoka loppuu.' : goodCup(c) ? `Yhteensä ${nf(L.cupsDay(D) * c, 0)} g päivässä.` : 'Tarkista paino: 5–1000 g.'}${g ? ` Painon mukaan laskettu arvio on ${g} g päivässä.` : ''}`; }
-  if ($('dayNote')) { const g = L.suggestDayG(D.dog, D.food); $('dayNote').textContent = g ? `Laskettu arvio on ${g} g painon ja ruoan energian mukaan. Seuraa painoa ja noudata eläinlääkärin ohjetta.` : 'Pennun tarve muuttuu nopeasti. Katso määrä ruokapakkauksen taulukosta.'; }
+  if ($('cupNote')) { const g = L.suggestDayG(D.dog, D.food), c = D.food.cup; $('cupNote').textContent = `${!c ? 'Punnitse yksi kupillinen, niin näet grammat ja milloin ruoka loppuu.' : goodCup(c) ? `Yhteensä ${nf(L.cupsDay(D) * c, 0)} g päivässä.` : 'Tarkista paino: 5–1000 g.'}`;
+    $('cupEst').textContent = !g ? 'Katso pennun määrä ruokapakkauksesta.' : `${L.guideG(D.dog) ? 'Pussin ohje' : 'Sopiva määrä painon mukaan'} on noin ${g} g päivässä${goodCup(c) ? `, eli ${nf(g / c, 1)} kuppia` : ''}.`; }
+  if ($('dayNote')) { const g = L.suggestDayG(D.dog, D.food); $('dayNote').textContent = L.guideG(D.dog) ? `Pussin ohje on ${g} g päivässä. Seuraa painoa ja noudata eläinlääkärin ohjetta.` : g ? `Laskettu arvio on ${g} g painon ja ruoan energian mukaan. Seuraa painoa ja noudata eläinlääkärin ohjetta.` : 'Pennun tarve muuttuu nopeasti. Katso määrä ruokapakkauksen taulukosta.'; }
 }
 function valid(part) {
   if (part === 'dog') return !!D.dog.name && D.dog.kg > 0 && D.dog.kg <= L.maxKg(D.dog);
-  if (part === 'food') return D.food.kcal100 == null || (D.food.kcal100 >= 20 && D.food.kcal100 <= 900);
+  const okG = !L.guideG(D.dog) || (D.dog.guide.g >= 5 && D.dog.guide.g <= 5000);
+  if (part === 'food') return okG && (D.food.kcal100 == null || (D.food.kcal100 >= 20 && D.food.kcal100 <= 900));
   return (!L.isCup(D) || D.food.cup == null || goodCup(D.food.cup)) && D.meals.every(m => (m.cups || (m.g > 0 && m.g <= 5000)) && /^\d\d:\d\d$/.test(m.time));
 }
 /** Mitä puuttuu, kun nappi on harmaana. */
 function missing(part) {
   if (valid(part)) return '';
   if (part === 'dog') return !D.dog.name && !(D.dog.kg > 0) ? `Kirjoita ${kissa() ? 'kissan' : 'koiran'} nimi ja paino.` : !D.dog.name ? `Kirjoita ${kissa() ? 'kissan' : 'koiran'} nimi.` : D.dog.kg > L.maxKg(D.dog) ? `Tarkista paino: enintään ${L.maxKg(D.dog)} kg.` : `Kirjoita ${kissa() ? 'kissan' : 'koiran'} paino kiloina.`;
-  if (part === 'food') return 'Tarkista ruoan energia, tai jätä se tyhjäksi.';
+  if (part === 'food') return L.guideG(D.dog) && !(D.dog.guide.g >= 5 && D.dog.guide.g <= 5000) ? 'Tarkista pussin ohje: 5–5000 g päivässä.' : 'Tarkista ruoan energia, tai jätä se tyhjäksi.';
   if (L.isCup(D)) return D.food.cup != null && !goodCup(D.food.cup) ? 'Tarkista kupin paino, tai jätä se tyhjäksi.' : 'Kirjoita aterioiden kellonajat.';
   return D.meals.some(m => m.g > 5000) ? 'Tarkista määrä: yhdellä aterialla enintään 5000 g.' : D.meals.some(m => !(m.g > 0)) ? `Kirjoita, montako grammaa ${kissa() ? 'kissa' : 'koira'} syö.` : 'Kirjoita aterioiden kellonajat.';
 }
@@ -388,6 +466,8 @@ function bind(redraw, checkBtn) {
   const set = {
     name: v => { D.dog.name = v.trim().slice(0, 30); }, kg: v => { D.dog.kg = L.num(v); suggest(); }, active: (_, e) => { D.dog.active = e.checked; suggest(); },
     kcal: v => { const x = L.num(v); D.food.kcal100 = x > 0 ? (D.unit === 'kcalkg' ? x / 10 : x) : null; suggest(); }, dl: v => { const x = L.num(v); D.food.dl = x > 0 ? x : null; },
+    guide: v => { const g = Math.round(L.num(v) || 0); if (g > 0) D.dog.guide = { g, kg: D.dog.kg }; else delete D.dog.guide; if (!D.id) { D.auto = true; D.mode = g > 0 ? 'g' : undefined; suggest(); return; }
+      const el = app.querySelector('[name=dayG]'); if (g > 0 && el) { el.value = g; set.dayG(g); } },
     cup: v => { const x = L.num(v); D.cupOpen = true; if (x > 0) D.food.cup = Math.round(x); else delete D.food.cup; },
     q: v => { D.q = v; $('hits').innerHTML = hitRows(); },
     dayG: v => { D.auto = false; const p = L.splitDay(Math.max(0, Math.round(L.num(v) || 0)), D.meals.length); D.meals.forEach((m, i) => { m.g = p[i]; const el = app.querySelector(`[name=g${i}]`); if (el) el.value = p[i] || ''; }); },
@@ -399,8 +479,8 @@ function bind(redraw, checkBtn) {
     if (['kg', 'active', 'kcal'].includes(n) && D.auto && app.querySelector('[name=dayG]')) { app.querySelector('[name=dayG]').value = L.dayG(D) || ''; D.meals.forEach((x, i) => { app.querySelector(`[name=g${i}]`).value = x.g || ''; }); }
     notes(); checkBtn(); };
   app.querySelectorAll('[data-chips]').forEach(box => box.onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; const v = b.dataset.v, k = box.dataset.chips;
-    if (k === 'kind' && v !== (kissa() ? 'kissa' : 'koira')) { D.dog.kind = v; delete D.dog.bag; }
-    if (k === 'bag') { const p = byId(v); if (p) { D.dog.bag = v; D.food = clone(p.food); } else delete D.dog.bag; }
+    if (k === 'kind' && v !== (kissa() ? 'kissa' : 'koira')) { D.dog.kind = v; delete D.dog.bag; delete D.dog.guide; }
+    if (k === 'bag') { const p = byId(v); delete D.dog.guide; if (p) { D.dog.bag = v; D.food = clone(p.food); } else delete D.dog.bag; }
     if (k === 'age') { D.dog.age = v; if (D.auto) setMeals(v === 'pentu' ? 3 : 2); }
     if (k === 'type' && v !== D.food.type) { const own = D.food.ask || D.food.miss; D.food = { ...D.food, type: v, kcal100: null, dl: null, ...(!own && { name: '' }) }; }
     if (k === 'unit') D.unit = v; if (k === 'mode') D.mode = v;
@@ -410,7 +490,7 @@ function bind(redraw, checkBtn) {
   app.querySelectorAll('[data-step]').forEach(b => b.onclick = () => { const i = +b.dataset.i, m = D.meals[i], k = L.CUPS.indexOf(m.cups) + Number(b.dataset.step); m.cups = L.CUPS[Math.min(L.CUPS.length - 1, Math.max(0, k))]; $(`cup${i}`).textContent = L.cupTxt(m.cups); notes(); checkBtn(); });
   if ($('own')) $('own').ontoggle = e => { if (D) D.own = e.target.open; };
   if ($('scan')) $('scan').onclick = scan;
-  if ($('foodX')) $('foodX').onclick = () => { D.food = { type: D.food.type, name: '', kcal100: null, dl: null }; suggest(); redraw(); app.querySelector('[name=q]')?.focus(); };
+  if ($('foodX')) $('foodX').onclick = () => { D.food = { type: D.food.type, name: '', kcal100: null, dl: null }; delete D.dog.guide; suggest(); redraw(); app.querySelector('[name=q]')?.focus(); };
   if ($('hits')) { loadFoods().then(() => { if (D && $('hits')) $('hits').innerHTML = hitRows(); });
     $('hits').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.brand) { D.q = b.dataset.brand; app.querySelector('[name=q]').value = D.q; $('hits').innerHTML = hitRows(); $('hits').querySelector('button')?.focus(); return; } if (b.dataset.food) return pickFood(foods[+b.dataset.food]); D.food = { ...D.food, name: D.q.trim().slice(0, 60), ask: 1, ...(D.ean && { ean: D.ean }) }; D.q = ''; D.ean = ''; redraw(); }; }
   notes(); checkBtn();
@@ -426,13 +506,20 @@ function wizard() {
   if (!D) START();
   const add = S.ready && S.pets.length > 0;
   const W = [[add ? 'Kuka tuli lisää?' : 'Kuka syö?', dogForm], ['Mitä ruokaa?', foodForm], [`Paljonko ${esc(D.dog.name)} syö?`, mealForm]], [title, form] = W[step];
-  app.innerHTML = `<div class="steps" role="img" aria-label="Vaihe ${step + 1} / 3">${W.map((_, i) => `<i class="${i <= step ? 'on' : ''}"></i>`).join('')}</div><h1>${title}</h1>${form()}${step || S.ready ? '' : '<button class="line" id="joinBtn">Sain kutsun perheeltä</button>'}
+  app.innerHTML = `<div class="steps" role="img" aria-label="Vaihe ${step + 1} / 3">${W.map((_, i) => `<i class="${i <= step ? 'on' : ''}"></i>`).join('')}</div><h1>${title}</h1>${step || S.ready ? '' : '<p class="note">Nomps muistuttaa ruoasta ja näyttää koko perheelle, onko lemmikki jo syönyt.</p>'}${form()}${step || S.ready ? '' : '<button class="line" id="joinBtn">Sain kutsun perheeltä</button><button class="link bare" data-go="kayttoehdot">Käyttämällä Nompsia hyväksyt käyttöehdot</button>'}
     <p class="miss" id="miss" role="status"></p><div class="nav">${step ? '<button class="line" id="prev">Takaisin</button>' : add ? '<button class="line" id="cancelAdd">Peruuta</button>' : ''}<button class="pri" id="next">${step === 2 ? 'Valmis' : 'Jatka'}</button></div>`;
   bind(wizard, () => { $('next').disabled = !valid(PARTS[step]); $('miss').textContent = missing(PARTS[step]); });
   if ($('joinBtn')) $('joinBtn').onclick = () => join();
   if ($('cancelAdd')) $('cancelAdd').onclick = leaveAdd;
   if (step) $('prev').onclick = () => { step--; wizard(); };
   $('next').onclick = async () => { if (step < 2) { step++; suggest(); wizard(); scrollTo(0, 0); return; } $('next').disabled = true; const name = D.dog.name; await commit(); toast(add ? `${name} lisätty` : 'Valmista! Paina ateriaa, kun olet antanut ruoan.'); };
+}
+/** Takaisin asetuksista: muutokset tallentuvat, vaikka Tallenna-nappi jäisi painamatta. */
+const KEEP = ['dog', 'food', 'meals', 'warnDays', 'thaw'], dirty = () => D?.id && D0 && KEEP.some(k => JSON.stringify(D[k]) !== JSON.stringify(D0[k]));
+function leaveSettings(then) {
+  if (view !== 'settings' || !dirty()) return then();
+  if (!readyAll()) { then(); return toast('Muutoksia ei tallennettu, koska jokin tieto puuttui.'); }
+  commit().then(ok => { then(); if (ok) toast('Muutokset tallennettu'); });
 }
 const leaveAdd = () => { D = null; step = 0; app.oninput = null; view = 'home'; render(); };
 async function commit() {
@@ -443,11 +530,12 @@ async function commit() {
   // Pakkauksen vaihto: tähän asti syöty ei saa vähentää toisen pakkauksesta, joten varastot lasketaan ensin tästä hetkestä.
   if (D.dog.bag !== (p?.dog.bag)) for (const o of new Set([D.dog.bag && byId(D.dog.bag), p && L.bagOwner(p, S.pets)])) if (o) { const st = L.stock(o, now, S.pets); if (st) o.stock = { g: st.g, t: now }; }
   if (fresh) {
-    p = L.newPet(); p.id = !S.ready && !S.fam ? '0' : rid().slice(-12); p.start = L.ymd(now); if (p.id !== '0') D.dog.o = now;
+    p = L.newPet(); p.id = !S.ready && !S.fam ? '0' : rid().slice(-12); p.start = L.ymd(now); p.began = now; D.dog = L.addWeight(D.dog, L.ymd(now), D.dog.kg); if (p.id !== '0') D.dog.o = now;
     for (const k of ['dog', 'food', 'meals', 'warnDays', 'thaw']) p[k] = D[k]; S.pets.push(p); L.sortPets(S.pets); S.remind = D.remind; cur = null;
   } else {
+    if (D.dog.kg !== D0.dog.kg) D.dog = L.addWeight({ ...D.dog, w: D.dog.w || [[p.start || L.firstDay(p, now), D0.dog.kg]] }, L.ymd(now), D.dog.kg);
     // Vain itse muutetut kohdat: perheenjäsen on voinut muuttaa muita sillä välin.
-    for (const k of ['dog', 'food', 'meals', 'warnDays', 'thaw']) if (JSON.stringify(D[k]) !== JSON.stringify(D0[k])) mine[k] = D[k];
+    for (const k of KEEP) if (JSON.stringify(D[k]) !== JSON.stringify(D0[k])) mine[k] = D[k];
     // Tavallinen määrä muuttui kesken päivän: jo annettu otetaan huomioon tämän päivän lopuissa annoksissa.
     if (mine.meals && JSON.stringify(mine.meals.map(m => m.g)) !== JSON.stringify(p.meals.map(m => m.g))) mine.meals = L.rebalance(p, mine.meals, L.ymd(now));
     const was = L.cupsDay(p); delete p.news; Object.assign(p, mine); L.settle(p, was); if (D.remind !== D0.remind) S.remind = D.remind;
@@ -468,15 +556,18 @@ function settings() {
     <p class="miss" id="miss" role="status"></p><button class="pri" id="ok">Tallenna</button>`;
   const common = () => `${many() ? `<section class="card"><h2>Lemmikit</h2>${S.pets.map(x => `<button class="who" data-edit="${esc(x.id)}"><span class="ava">${ava(x.dog)}</span><span><b>${esc(x.dog.name)}</b><small>${nf(x.dog.kg)} kg · ${L.isCup(x) ? L.cupTxt(L.cupsDay(x)) : `${nf(L.dayG(x), 0)} g`} päivässä</small></span><span aria-hidden="true">›</span></button>`).join('')}${ADD}</section>` : ADD}
     ${famCard()}
+    <section class="card" id="notifs"><h2>Muistuta minua</h2>${notifRows()}${S.fam ? '<p class="note">Valinnat koskevat vain tätä puhelinta. Muut valitsevat omansa.</p>' : ''}</section>
     ${Widget ? `<section class="card"><h2>Kotinäyttö</h2><p class="note">${cap.getPlatform() === 'ios' ? 'Näet widgetistä suoraan, onko ruoka jo annettu. Paina kotinäyttöä tai lukitusnäyttöä pitkään, valitse muokkaus ja etsi Nomps.</p>' : 'Näet widgetistä suoraan, onko ruoka jo annettu.</p><button class="line" data-act="widget">Lisää widget</button>'}</section>` : ''}
-    <section class="card"><h2>Tietosi</h2><p class="note">${S.fam ? 'Tiedot ovat perheenne puhelimissa ja palvelimella EU:ssa. Kun viimeinen aikuinen poistuu perheestä, ne poistetaan palvelimelta.' : 'Lemmikkien tiedot ovat vain tässä puhelimessa.'}</p>${PRIVACY}<button class="line danger" id="wipe">Poista kaikki tiedot</button></section>
-    <p class="note" style="text-align:center">Nomps 0.13.0</p>`;
+    ${premCard()}
+    <section class="card"><h2>Tietosi</h2><p class="note">${S.fam ? 'Tiedot ovat perheenne puhelimissa ja palvelimella EU:ssa. Kun viimeinen aikuinen poistuu perheestä, ne poistetaan palvelimelta.' : 'Lemmikkien tiedot ovat vain tässä puhelimessa.'}</p><div class="links">${docLinks()}</div><button class="line danger" id="wipe">Poista kaikki tiedot</button></section>
+    <p class="note" style="text-align:center">Nomps 0.17.0</p>`;
   app.innerHTML = `<header class="top">${BACK}<div><h1>Asetukset</h1></div></header>${pet}${p && many() ? '<button class="line danger" data-act="remove">Poista lemmikki</button>' : common()}`;
   if (p) {
     bind(settings, () => { $('ok').disabled = !readyAll(); $('miss').textContent = PARTS.map(missing).filter(Boolean).join(' '); });
     $('ok').onclick = async () => { $('ok').disabled = true; toast(await commit() ? 'Tallennettu' : 'Lemmikki oli jo poistettu.'); };
     $('pick').onclick = () => $('file').click();
   } else app.oninput = null;
+  notifBlock().catch(console.warn);
   if ($('wipe')) wipe();
 }
 function wipe() {
@@ -489,17 +580,20 @@ $('file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if
 
 app.addEventListener('click', e => { const b = e.target.closest('[data-meal],[data-act],[data-go],[data-del],[data-kick],[data-open],[data-edit],[data-care],[data-careedit]'); if (!b) return; const d = b.dataset;
   if (d.meal != null) return meal(d.pet, +d.meal); if (d.care) return careTap(d.pet, d.care); if (d.careedit) return careEdit(d.careedit); if (d.act) return ACT[d.act](d.pet); if (d.kick) return kick(d.kick); if (d.del) return delFeed(P().id, d.del, 'Lisäannos poistettu');
+  if (d.go === 'home' && view === 'settings' && dirty()) return leaveSettings(leaveAdd);
   if (d.open || d.edit) cur = d.open || d.edit; if (d.go === 'all') cur = null;
+  if (d.go === 'premium' || d.go === 'history' || DOCS[d.go]) { closeModal(); return leaveSettings(() => go(d.go)); }
+  trail = [];
   D = null; app.oninput = null; view = d.edit || d.go === 'settings' ? 'settings' : 'home'; render(); scrollTo(0, 0); });
 // Android: takaisin-ele sulkee ikkunan tai palaa etusivulle, vasta sitten sovellus sulkeutuu
-plug('App')?.addListener('backButton', () => { if (!$('modal').hidden) return closeModal(); if (step) { step--; return wizard(); } if (S.ready && view !== 'home') return leaveAdd(); if (many() && cur) { cur = null; return render(); } cap.Plugins.App.exitApp(); });
+plug('App')?.addListener('backButton', () => { if (!$('modal').hidden) return closeModal(); if (step) { step--; return wizard(); } if (trail.length) return goBack(); if (S.ready && view !== 'home') return leaveSettings(leaveAdd); if (many() && cur) { cur = null; return render(); } cap.Plugins.App.exitApp(); });
 
 const refresh = () => { if (S.ready && view === 'home' && $('modal').hidden) render(); else if (view === 'settings' && $('fam')) $('fam').outerHTML = famCard(); };
 setInterval(refresh, 60000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { refresh(); if (S.ready) schedule().catch(console.warn); sync(); } });
 setInterval(() => { if (!document.hidden) sync(); }, 20000);
 addEventListener('online', () => sync());
-if (S.ready) { const p = L.prune(S, Date.now()); if (p !== S) { S = p; save(); } else schedule().catch(console.warn); }
+if (S.ready) { const p = L.prune(S, Date.now(), KEEP_DAYS); if (p !== S) { S = p; save(); } else schedule().catch(console.warn); }
 render(); reportFoods().then(fillFoods);
 // Kutsulinkki com.maunoapp.koira://k/<koodi>
 plug('App')?.addListener('appUrlOpen', ({ url }) => { const c = /:\/\/k\//.test(url) && codeOf(url); if (c && $('modal').hidden) return join(c); const g = /:\/\/anna\/([\d-]{10})\/(?:([a-z0-9]+)\/)?(\d)$/.exec(url); if (g) given({ day: g[1], pet: g[2], slot: +g[3] }); });

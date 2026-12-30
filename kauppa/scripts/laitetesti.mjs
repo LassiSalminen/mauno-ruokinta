@@ -69,6 +69,7 @@ const news = (dd, slot, type) => d.shell(`am broadcast -n ${PKG}/.TestNews --es 
 await news(day.today, 0, 'undo'); await news(day.d, 0, 'feed'); await wait(3000);
 const nd = String(await d.shell('dumpsys notification --noredact')); assert.ok(nd.includes('Annika antoi aamuruoan klo'), 'perheen ilmoitus näkyy'); assert.ok(nd.includes('Annika perui kirjauksen: aamuruoan'));
 const alarms1 = (String(await d.shell('dumpsys alarm')).match(/TimedNotificationPublisher/g) || []).length; console.log('muistutuksia ennen ja jälkeen', alarms0, alarms1); assert.ok(alarms1 < alarms0, 'annetun aterian muistutus peruttiin');
+await d.shell(`am broadcast -n ${PKG}/.TestNews --es type care --es pet 0 --es id testi --es kind laake --es time 09:00 --es at ${Date.now()} --es name Annika`); await wait(2000); assert.ok(String(await d.shell('dumpsys notification --noredact')).includes('Annika merkitsi tehdyksi: lääke'), 'hoidon ilmoitus näkyy');
 await shot('12-perhe'); assert.ok(await find(/text="Aamuruoka annettu"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/), 'widget päivittyi perheen kirjauksesta'); console.log('perheen ilmoitus toimii sovelluksen ollessa kiinni');
 // Oikea perhe oikealla palvelimella ja oikea push Firebasen läpi. Testiperhe poistetaan lopuksi.
 const API = 'https://mauno.tahto.supply', call = async (n, b, t) => { const r = await fetch(`${API}/api/${n}`, { method: 'POST', headers: t ? { authorization: `Bearer ${t}` } : {}, body: JSON.stringify(b ?? {}) }); if (!r.ok) throw new Error(`${n} ${r.status} ${await r.text()}`); return r.json(); };

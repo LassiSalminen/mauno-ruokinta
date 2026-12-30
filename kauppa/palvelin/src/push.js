@@ -28,7 +28,14 @@ export function events(push, results, before, now) {
   const old = new Map(before.map(x => [x.key, x.json])), out = [];
   push.forEach((x, i) => {
     const [, pet, part] = /^(?:([a-z0-9]+)\/)?(.*)$/.exec(x.key);
-    if (!part.startsWith('f:') || !results[i].meta.changes) return;
+    if (!results[i].meta.changes) return;
+    // Hoidosta kerrotaan vain laji. Lääkkeen nimeä ei lähetetä ilmoituspalveluun.
+    if (part.startsWith('c:')) {
+      const c = JSON.parse(x.json ?? 'null'), b = JSON.parse(old.get(x.key) ?? 'null');
+      if (c?.last && c.last.t !== b?.last?.t && Math.abs(now - c.last.t) < 2 * 36e5) out.push({ type: 'care', pet: pet || '0', id: part.slice(2), kind: String(c.kind), time: String(c.time), at: String(c.last.t) });
+      return;
+    }
+    if (!part.startsWith('f:')) return;
     const was = old.get(x.key) ?? null, f = JSON.parse(x.json ?? was ?? 'null');
     if (!f || !(Math.abs(now - f.t) < 2 * 36e5) || (was !== null) === (x.json !== null)) return;
     out.push({ type: x.json === null ? 'undo' : 'feed', pet: pet || '0', day: String(f.day), slot: String(f.slot ?? -1), at: String(f.t), g: String(f.g), ...(f.cups && { cups: String(f.cups) }) });

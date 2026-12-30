@@ -4,6 +4,9 @@
 import { notify, events } from './push.js';
 import { list, missing, admin } from './ruoat.js';
 import tietosuoja from '../../tietosuoja.html';
+import kayttoehdot from '../../www/kayttoehdot.html';
+import tilausehdot from '../../www/tilausehdot.html';
+const PAGES = { '/tietosuoja': tietosuoja, '/kayttoehdot': kayttoehdot, '/tilausehdot': tilausehdot };
 const DAY = 864e5, INVITE_MS = 7 * DAY, KEEP_FEEDS = 400 * DAY, KEEP_FAMILY = 730 * DAY;
 const KEY = /^(?:[a-z0-9]{4,12}\/)?(dog|food|meals|stock|warn|f:[\w:-]{1,40}|c:[a-z0-9]{4,20})$/, MAX_BODY = 256 * 1024, MAX_ITEMS = 500, MAX_JSON = 2000, MAX_MEMBERS = 20;
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type', 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-max-age': '86400' };
@@ -60,7 +63,7 @@ const API = {
     const now = Date.now(), rev = '(SELECT rev FROM families WHERE id = ?1)', st = [db.prepare('UPDATE families SET rev = rev + ?2, seen = ?3 WHERE id = ?1').bind(me.family, push.length ? 1 : 0, now)];
     // Hyväksytään, kun tietoa ei ole, lähettäjä on nähnyt nykyisen version tai poistettu kirjaus tehdään uudestaan.
     // `by` on kirjauksen tekijä: pelkkä muokkaus ei vaihda sitä.
-    st.push(db.prepare("SELECT key, json FROM items WHERE family = ? AND (key LIKE 'f:%' OR key LIKE '%/f:%') AND key IN (SELECT value FROM json_each(?))").bind(me.family, JSON.stringify(push.map(x => x.key))));
+    st.push(db.prepare("SELECT key, json FROM items WHERE family = ? AND key IN (SELECT value FROM json_each(?))").bind(me.family, JSON.stringify(push.map(x => x.key))));
     for (const x of push) st.push(db.prepare(`INSERT INTO items (family, key, json, rev, by, at) VALUES (?1, ?2, ?3, ${rev}, ?4, ?5)
       ON CONFLICT (family, key) DO UPDATE SET by = CASE WHEN items.json IS NULL THEN excluded.by ELSE items.by END, json = excluded.json, rev = excluded.rev, at = excluded.at
       WHERE (items.rev = ?6 AND (?7 = 0 OR items.by = ?4 OR items.json IS NULL)) OR (items.json IS NULL AND excluded.json IS NOT NULL AND (items.key LIKE 'f:%' OR items.key LIKE '%/f:%'))`).bind(me.family, x.key, x.json, me.id, now, x.base, me.child));
@@ -97,8 +100,8 @@ export default {
     }
     if (req.method === 'GET') {
       if (url.pathname === '/ruoat') return Response.json(await list(env.DB), { headers: { ...CORS, 'cache-control': 'public, max-age=3600' } });
-      if (inv) return page('Kutsu perheeseen – Nomps', `<h1>Tervetuloa mukaan 🐾</h1><p>Näet Nomps-sovelluksesta, onko ruoka jo annettu ja kuka sen antoi.</p><a class="b" href="com.maunoapp.koira://k/${inv[1]}">Avaa Nomps ja liity</a><p><b>Eikö mitään tapahtunut?</b> Asenna Nomps ensin sovelluskaupasta ja paina nappia sitten uudestaan. Kutsu toimii viikon ja yhdelle puhelimelle.</p>`);
-      if (url.pathname === '/tietosuoja') return new Response(tietosuoja, { headers: { 'content-type': 'text/html; charset=utf-8' } });
+      if (inv) return page('Kutsu perheeseen – Nomps', `<h1>Tervetuloa mukaan 🐾</h1><p>Näet Nomps-sovelluksesta, onko ruoka jo annettu ja kuka sen antoi.</p><p><b>1.</b> Asenna Nomps tähän puhelimeen, jos sitä ei vielä ole.<br><b>2.</b> Tule takaisin tälle sivulle ja paina nappia.</p><a class="b" href="com.maunoapp.koira://k/${inv[1]}">Avaa Nomps ja liity</a><p>Kutsu toimii viikon ja yhdelle puhelimelle.</p>`);
+      if (Object.hasOwn(PAGES, url.pathname)) return new Response(PAGES[url.pathname], { headers: { 'content-type': 'text/html; charset=utf-8' } });
       return new Response('Nomps', { status: url.pathname === '/' ? 200 : 404 });
     }
     const name = /^\/api\/(\w+)$/.exec(url.pathname)?.[1], fn = Object.hasOwn(API, name || '') && API[name];
