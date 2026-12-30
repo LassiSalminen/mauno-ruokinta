@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Mauno</string>
-    <string name="title_activity_main">Mauno</string>
+    <string name="app_name">Nomps</string>
+    <string name="title_activity_main">Nomps</string>
     <string name="package_name">com.maunoapp.koira</string>
     <string name="custom_url_scheme">com.maunoapp.koira</string>
     <string name="widget_kuvaus">Onko ruoka jo annettu</string>

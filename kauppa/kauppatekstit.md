@@ -1,16 +1,16 @@
-# Mauno: kauppatekstit
+# Nomps: kauppatekstit
 
 Nimi ja tunnus `com.maunoapp.koira` voi vaihtaa vapaasti ensimmäiseen kauppaan lataukseen asti. Sen jälkeen tunnus on pysyvä.
 
 ## Google Play ja App Store
-- **Nimi (enintään 30 merkkiä):** Mauno: lemmikin ruokinta
+- **Nimi (enintään 30 merkkiä):** Nomps: lemmikin ruokinta
 - **Lyhyt kuvaus (Play, enintään 80):** Onko koira tai kissa jo syönyt? Koko perhe näkee, kuka antoi ruoan.
 - **Alaotsikko (App Store, enintään 30):** Onko koira tai kissa syönyt?
 - **Avainsanat (App Store, enintään 100):** koira,kissa,ruokinta,koiranruoka,kissanruoka,pentu,raakaruoka,annostelu,muistutus,ruokamäärä
 - **Luokka:** Play: Elämäntapa. App Store: Lifestyle.
 
 ### Kuvaus
-Mauno kertoo yhdellä silmäyksellä, onko koirasi tai kissasi jo syönyt tänään.
+Nomps kertoo yhdellä silmäyksellä, onko koirasi tai kissasi jo syönyt tänään.
 
 Paina ateriaa, kun olet antanut ruoan. Siinä kaikki.
 

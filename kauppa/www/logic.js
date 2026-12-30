@@ -1,4 +1,4 @@
-/* Mauno – laskenta. Puhtaita funktioita. `s` on yksi lemmikki, `S` koko tila ({pets, remind, fam, …}) ja `now` ajanhetki.
+/* Nomps – laskenta. Puhtaita funktioita. `s` on yksi lemmikki, `S` koko tila ({pets, remind, fam, …}) ja `now` ajanhetki.
  * Sama tiedosto toimii selaimessa (window.Logic) ja Node-testeissä (require). */
 (function (root) {
   'use strict';

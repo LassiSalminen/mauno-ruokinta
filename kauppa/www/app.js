@@ -1,4 +1,4 @@
-/* Mauno – käyttöliittymä. Tiedot pysyvät tässä laitteessa, ellei käyttäjä jaa niitä perheelle. */
+/* Nomps – käyttöliittymä. Tiedot pysyvät tässä laitteessa, ellei käyttäjä jaa niitä perheelle. */
 'use strict';
 (async () => {
 const L = window.Logic, KEY = 'mauno-v1', API = 'https://mauno.tahto.supply';
@@ -115,8 +115,8 @@ async function sendInvite(kid) {
   try {
     if (!await sync()) throw 0;
     const { code } = await call('kutsu', kid ? { child: true, name: kid } : {}); if (kid && !code.startsWith(KID)) return toast('Palvelin pitää päivittää ensin.');
-    const url = `${API}/k/${code}`, text = kid ? `${kid}, avaa tämä omalla puhelimellasi, niin näet, ${eaten()}: ${url}` : `Liity perheeseen Mauno-sovelluksessa, niin näet, ${eaten()}: ${url}`, Share = plug('Share');
-    modal('Kutsu on valmis', kid ? '<p>Asenna Mauno lapsen puhelimeen, lähetä linkki sinne ja avaa se. Lapsen ei tarvitse kirjoittaa mitään.</p><p class="note">Linkki toimii viikon ja yhdelle puhelimelle.</p>' : '<p>Lähetä linkki perheenjäsenelle. Hän asentaa Maunon, avaa linkin ja on mukana.</p><p class="note">Linkki toimii viikon ja yhdelle puhelimelle. Samalla tavalla saat tiedot omaan uuteen puhelimeesi.</p>', 'Lähetä linkki', () => {
+    const url = `${API}/k/${code}`, text = kid ? `${kid}, avaa tämä omalla puhelimellasi, niin näet, ${eaten()}: ${url}` : `Liity perheeseen Nomps-sovelluksessa, niin näet, ${eaten()}: ${url}`, Share = plug('Share');
+    modal('Kutsu on valmis', kid ? '<p>Asenna Nomps lapsen puhelimeen, lähetä linkki sinne ja avaa se. Lapsen ei tarvitse kirjoittaa mitään.</p><p class="note">Linkki toimii viikon ja yhdelle puhelimelle.</p>' : '<p>Lähetä linkki perheenjäsenelle. Hän asentaa Nompsin, avaa linkin ja on mukana.</p><p class="note">Linkki toimii viikon ja yhdelle puhelimelle. Samalla tavalla saat tiedot omaan uuteen puhelimeesi.</p>', 'Lähetä linkki', () => {
       if (Share) Share.share({ text, dialogTitle: 'Lähetä kutsu' }).catch(() => {}); else if (navigator.share) navigator.share({ text }).catch(() => {}); else navigator.clipboard.writeText(text).then(() => toast('Linkki kopioitu')); });
   } catch { toast(NET); }
 }
@@ -273,7 +273,7 @@ function meal(pid, i) {
 /** Ruokavarasto kuuluu lemmikille, jonka pakkauksesta syödään. */
 const setStock = (pid, g, kg) => { const p = byId(pid); if (!p) return render(); const o = L.bagOwner(p, S.pets); if (kg) o.bagKg = kg; o.stock = { g, t: Date.now() }; save(); render(); };
 const ACT = {
-  widget: async () => { const r = await Widget.add().catch(() => null); if (!r?.ok) toast('Paina kotinäyttöä pitkään, valitse Widgetit ja etsi Mauno.'); },
+  widget: async () => { const r = await Widget.add().catch(() => null); if (!r?.ok) toast('Paina kotinäyttöä pitkään, valitse Widgetit ja etsi Nomps.'); },
   add: () => { D = null; step = 0; view = 'add'; render(); scrollTo(0, 0); },
   seen: () => { S.left = false; save(); render(); },
   invite: () => invite(), inviteChild, adult, care: () => careEdit(), join: () => join(), noFam: () => { S.noFam = true; save(); render(); },
@@ -444,9 +444,9 @@ function settings() {
     <p class="miss" id="miss" role="status"></p><button class="pri" id="ok">Tallenna</button>`;
   const common = () => `${many() ? `<section class="card"><h2>Lemmikit</h2>${S.pets.map(x => `<button class="who" data-edit="${esc(x.id)}"><span class="ava">${ava(x.dog)}</span><span><b>${esc(x.dog.name)}</b><small>${nf(x.dog.kg)} kg · ${nf(L.dayG(x), 0)} g päivässä</small></span><span aria-hidden="true">›</span></button>`).join('')}${ADD}</section>` : ADD}
     ${famCard()}
-    ${Widget ? `<section class="card"><h2>Kotinäyttö</h2><p class="note">${cap.getPlatform() === 'ios' ? 'Näet widgetistä suoraan, onko ruoka jo annettu. Paina kotinäyttöä tai lukitusnäyttöä pitkään, valitse muokkaus ja etsi Mauno.</p>' : 'Näet widgetistä suoraan, onko ruoka jo annettu.</p><button class="line" data-act="widget">Lisää widget</button>'}</section>` : ''}
+    ${Widget ? `<section class="card"><h2>Kotinäyttö</h2><p class="note">${cap.getPlatform() === 'ios' ? 'Näet widgetistä suoraan, onko ruoka jo annettu. Paina kotinäyttöä tai lukitusnäyttöä pitkään, valitse muokkaus ja etsi Nomps.</p>' : 'Näet widgetistä suoraan, onko ruoka jo annettu.</p><button class="line" data-act="widget">Lisää widget</button>'}</section>` : ''}
     <section class="card"><h2>Tietosi</h2><p class="note">${S.fam ? 'Tiedot ovat perheenne puhelimissa ja palvelimella EU:ssa. Kun viimeinen aikuinen poistuu perheestä, ne poistetaan palvelimelta.' : 'Lemmikkien tiedot ovat vain tässä puhelimessa.'}</p>${PRIVACY}<button class="line danger" id="wipe">Poista kaikki tiedot</button></section>
-    <p class="note" style="text-align:center">Mauno 0.10.0</p>`;
+    <p class="note" style="text-align:center">Nomps 0.11.0</p>`;
   app.innerHTML = `<header class="top">${BACK}<div><h1>Asetukset</h1></div></header>${pet}${p && many() ? '<button class="line danger" data-act="remove">Poista lemmikki</button>' : common()}`;
   if (p) {
     bind(settings, () => { $('ok').disabled = !readyAll(); $('miss').textContent = PARTS.map(missing).filter(Boolean).join(' '); });

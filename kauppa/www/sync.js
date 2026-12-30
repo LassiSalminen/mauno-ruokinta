@@ -1,4 +1,4 @@
-/* Mauno – perheen tietojen yhdistäminen. Puhtaita funktioita: ei verkkoa, ei näyttöä.
+/* Nomps – perheen tietojen yhdistäminen. Puhtaita funktioita: ei verkkoa, ei näyttöä.
    Jokaisen lemmikin tila jaetaan osiin (tiedot, ruoka, ateriat, ruokavarasto, kirjaukset). Ensimmäisen lemmikin '0' avaimet
    ovat ilman etuliitettä, muiden muotoa <id>/dog. dog = null tarkoittaa poistettua lemmikkiä. `fam.seen` muistaa, minkä version
    palvelimella viimeksi näimme, joten muutokset löytyvät vertaamalla ja toimivat myös ilman verkkoa. */

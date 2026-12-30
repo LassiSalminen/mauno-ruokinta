@@ -1,4 +1,4 @@
-/* Mauno – perhejaon palvelin (Cloudflare Workers + D1).
+/* Nomps – perhejaon palvelin (Cloudflare Workers + D1).
    Perheen tiedot ovat avain–arvo-pareja, joilla on versionumero. Muutos hyväksytään vain, jos lähettäjä on nähnyt
    nykyisen version. Avaimen alussa voi olla lemmikin tunnus (<id>/dog). Aterian avain on f:<päivä>:<ateria>, joten kaksi puhelinta ei voi kirjata samaa ateriaa kahdesti. */
 import { notify, events } from './push.js';
@@ -97,9 +97,9 @@ export default {
     }
     if (req.method === 'GET') {
       if (url.pathname === '/ruoat') return Response.json(await list(env.DB), { headers: { ...CORS, 'cache-control': 'public, max-age=3600' } });
-      if (inv) return page('Kutsu perheeseen – Mauno', `<h1>Tervetuloa mukaan 🐾</h1><p>Näet Mauno-sovelluksesta, onko ruoka jo annettu ja kuka sen antoi.</p><a class="b" href="com.maunoapp.koira://k/${inv[1]}">Avaa Mauno ja liity</a><p><b>Eikö mitään tapahtunut?</b> Asenna Mauno ensin sovelluskaupasta ja paina nappia sitten uudestaan. Kutsu toimii viikon ja yhdelle puhelimelle.</p>`);
+      if (inv) return page('Kutsu perheeseen – Nomps', `<h1>Tervetuloa mukaan 🐾</h1><p>Näet Nomps-sovelluksesta, onko ruoka jo annettu ja kuka sen antoi.</p><a class="b" href="com.maunoapp.koira://k/${inv[1]}">Avaa Nomps ja liity</a><p><b>Eikö mitään tapahtunut?</b> Asenna Nomps ensin sovelluskaupasta ja paina nappia sitten uudestaan. Kutsu toimii viikon ja yhdelle puhelimelle.</p>`);
       if (url.pathname === '/tietosuoja') return new Response(tietosuoja, { headers: { 'content-type': 'text/html; charset=utf-8' } });
-      return new Response('Mauno', { status: url.pathname === '/' ? 200 : 404 });
+      return new Response('Nomps', { status: url.pathname === '/' ? 200 : 404 });
     }
     const name = /^\/api\/(\w+)$/.exec(url.pathname)?.[1], fn = Object.hasOwn(API, name || '') && API[name];
     if (req.method !== 'POST' || !fn) return fail(404, 'ei');

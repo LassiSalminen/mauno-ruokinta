@@ -9,7 +9,7 @@ private struct Shared: Decodable {
 
 struct MealEntry: TimelineEntry {
     let date: Date
-    var dog = "Mauno", icon = "🐾", line = "Avaa sovellus ja lisää lemmikki", short = "–"
+    var dog = "Nomps", icon = "🐾", line = "Avaa sovellus ja lisää lemmikki", short = "–"
     var next: String?, url: URL?
     var count = 0, total = 1
 }
