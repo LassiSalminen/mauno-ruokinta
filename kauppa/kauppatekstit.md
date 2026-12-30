@@ -18,6 +18,8 @@ Paina ateriaa, kun olet antanut ruoan. Siinä kaikki.
 • Yhteinen ruokapakkaus: usean lemmikin syömä ruoka vähenee samasta pussista.
 • Perhe mukaan linkillä: kaikki näkevät, onko ruoka annettu ja kuka sen antoi. Ei tilejä.
 • Kaksi ei voi kirjata samaa ateriaa kahdesti.
+• Lapsen puhelimeen oma näkymä: isot napit, ei asetuksia eikä kirjoittamista.
+• Muistutukset lääkkeistä, madotuksesta, rokotuksista ja kynsistä.
 • Muistutus ruoka-aikoina. Kirjaa ateria suoraan muistutuksen Annettu-napista. Jo annetusta ateriasta ei muistuteta.
 • Valitse ruoka listalta tai skannaa pussin viivakoodi. Ravintoarvoja ei tarvitse tietää.
 • Arvio sopivasta ruokamäärästä lajin, painon ja ruoan energian mukaan.
@@ -31,5 +33,5 @@ Ruokamäärä on laskennallinen arvio terveelle aikuiselle koiralle tai kissalle
 ## Lomakkeiden vastaukset
 - **Play, tietoturva:** kerää, jos käyttäjä ottaa perhejaon käyttöön: nimi (vapaaehtoinen), muu käyttäjän luoma sisältö (lemmikit, ruokinnat ja puuttuvaksi ilmoitetut ruoat). Tarkoitus: sovelluksen toiminnot. Salattu siirrossa, poisto mahdollinen. Ei jaeta kolmansille (Cloudflare on käsittelijä). Ei tilejä, ei mainoksia.
 - **App Store, tietosuoja:** Data Linked to You: Name, Other User Content, tarkoitus App Functionality. Ei seurantaa.
-- **Kohdeyleisö:** 18+ (ei suunnattu lapsille). **Ikäraja:** kaikille sopiva sisältö.
+- **Kohdeyleisö (Play):** kaikki ikäryhmät, myös alle 13. Silloin Families-säännöt koskevat sovellusta: ei mainoksia, lapsen tiedot vain huoltajan luvalla. Tarkista ennen lähettämistä, että Firebase Cloud Messaging kelpaa lapsille suunnattuun sovellukseen. **Ikäraja:** kaikille sopiva sisältö. **App Store:** ei Kids-luokkaan, ikäraja 4+.
 - **Tietosuojaseloste:** https://mauno.tahto.supply/tietosuoja (julkaistaan palvelimen mukana).

@@ -100,3 +100,11 @@ test('ruokalista on ehjä, ja haku ja viivakoodi löytävät oikean', () => {
   assert.equal(L.findFoods(R, 'jahti vahti energia', dog)[0][5], 414); assert.equal(L.findFoods(R, 'HILLS medium', dog)[0][5], 372); assert.equal(L.findFoods(R, 'purina', dog).length, 0); assert.equal(L.findFoods(R, 'bilanx sterilized', cat).length, 1); assert.deepEqual(L.findFoods(R, '  ', dog), []);
   assert.equal(L.byEan(R, '6417679047719')[2], 'Energia'); assert.equal(L.byEan(R, '1234567890123'), null); assert.equal(L.byEan(R, ''), null);
 });
+
+test('hoito: seuraava päivä, merkintä ja muistutukset', () => {
+  assert.equal(L.careNext('2027-01-31', '1m'), '2027-02-28'); assert.equal(L.careNext('2028-02-29', '1y'), '2029-02-28'); assert.equal(L.careNext('2026-10-24', '1d'), '2026-10-25'); assert.equal(L.careNext('2026-10-25', '14d'), '2026-11-08'); assert.equal(L.careNext('2026-11-30', '3m'), '2027-02-28'); assert.equal(L.careNext('2026-11-16', ''), ''); assert.equal(L.careNext('2026-11-16', 'x'), '');
+  const now = new Date('2026-11-16T12:00:00+02:00').getTime(), c = { id: 'aaaa', kind: 'laake', name: 'X', next: '2026-11-15', time: '09:00', every: '1d' }, p = { ...L.newPet(), id: '0', meals: [{ time: '08:00', g: 10 }], care: [c, { id: 'bbbb', kind: 'rokote', name: '', next: '2027-01-20', time: '10:00', every: '1y' }] }; p.dog.name = 'M';
+  assert.deepEqual(L.careToday(p, '2026-11-16').map(x => x.id), ['aaaa']); const d = L.careDone(c, now, 'me'); assert.equal(d.next, '2026-11-17'); assert.equal(d.last.d, '2026-11-16'); assert.equal(L.careToday({ care: [d] }, '2026-11-16').length, 1); assert.equal(L.careToday({ care: [{ ...d, next: '2026-11-18', last: { d: '2026-11-15' } }] }, '2026-11-16').length, 0);
+  const S = { remind: true, pets: [p] }, n = L.notifications(S, now), med = n.filter(x => /Lääke/.test(x.body)), vac = n.filter(x => /Rokotus/.test(x.body)); assert.equal(med.length, 13); assert.equal(vac.length, 3); assert.equal(L.ymd(vac[0].at), '2027-01-20'); assert.equal(vac[0].title, 'M'); assert.ok(!vac[0].extra); assert.equal(new Set(n.map(x => x.id)).size, n.length);
+  assert.equal(L.careId(c, '2026-11-17', '0'), med[0].id); p.care = Array.from({ length: 9 }, (_, i) => ({ ...c, id: 'cc' + i })); const m = L.notifications(S, now); assert.ok(m.length <= 60 && m.filter(x => x.extra).length === 13);
+});

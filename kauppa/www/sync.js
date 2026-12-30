@@ -16,6 +16,7 @@
     for (const s of S.pets) {
       const { photo, ...dog } = s.dog, o = { dog, food: s.food, meals: s.meals, stock: s.stock, warn: s.warnDays };
       for (const { by, ...f } of s.feeds) o['f:' + f.id] = f;
+      for (const c of s.care || []) o['c:' + c.id] = c;
       for (const k in o) out[pre(s.id) + k] = JSON.stringify(o[k]);
     }
     return out;
@@ -24,7 +25,8 @@
     const now = parts(S), seen = S.fam.seen, out = [];
     for (const k in now) if (now[k] !== seen[k]?.json) out.push({ key: k, json: now[k], base: seen[k]?.rev || 0 });
     for (const k in seen) if (seen[k].json !== null && !(k in now)) out.push({ key: k, json: null, base: seen[k].rev });
-    return out.slice(0, max);
+    // Lapsen puhelin lähettää vain ateriat, eikä palvelin muuta hyväksyisikään.
+    return (S.fam.child ? out.filter(x => split(x.key)[1].startsWith('f:')) : out).slice(0, max);
   }
   /** Yhdistää palvelimen vastauksen tilaan `S` (muuttaa sitä). Palauttaa kirjaukset, joissa toinen ehti ensin. */
   function merge(S, sent, res) {
@@ -40,6 +42,7 @@
       const s = find(id); if (!s) continue;
       if (was.has(k) && was.get(k) !== null && feed && it.json !== null && it.json !== was.get(k)) lost.push({ ...JSON.parse(it.json), by: it.by, pet: id });
       if (S.ready && mine !== known) continue; // juuri liittynyt ottaa kaiken; muuten muuttui lähetyksen aikana: lähtee seuraavalla kierroksella
+      if (part.startsWith('c:')) { s.care = (s.care || []).filter(c => c.id !== part.slice(2)); if (it.json !== null) s.care.push(JSON.parse(it.json)); continue; }
       if (!feed) { if (mine !== it.json && it.json !== null) put[part]?.(s, JSON.parse(it.json)); continue; }
       s.feeds = s.feeds.filter(f => f.id !== part.slice(2)); if (it.json !== null) s.feeds.push({ ...JSON.parse(it.json), by: it.by });
     }

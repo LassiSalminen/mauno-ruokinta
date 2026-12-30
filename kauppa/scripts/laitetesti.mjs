@@ -94,7 +94,11 @@ await p.click('[data-act=add]'); await p.click('[data-v=kissa]'); await p.fill('
 await d.shell(`pm grant ${PKG} android.permission.CAMERA`); await p.click('#scan'); await wait(6000); const cam = String(await d.shell('dumpsys activity activities | grep -E "topResumedActivity|ResumedActivity"')); console.log('lukija', cam.trim().slice(0, 200)); await shot('17-lukija'); assert.ok(cam.includes(PKG) && !cam.includes('MainActivity'), 'viivakoodin lukija avautuu');
 await d.shell('input keyevent 4'); await wait(3000); await p.fill('[name=q]', 'bilanx steril'); await p.click('[data-food]'); await p.waitForSelector('.hit.on'); await shot('18-ruoka'); console.log('ruoka valittu listalta');
 for (let i = 0; i < 2; i++) await p.click('#next');
-await p.waitForSelector('.pet >> nth=1'); await p.waitForTimeout(3000); await shot('14-kaksi'); pend = await getPend(); assert.ok(pend.length <= 60 && pend.some(n => n.title === 'Misu') && pend.some(n => n.title === 'Mauno'), 'molemmilla on muistutukset');
+await p.waitForSelector('.pet >> nth=1'); await p.waitForTimeout(3000);
+// Hoito: lääkemuistutus ajastuu, ja merkitty siirtyy huomiseen
+await p.click('.pet:has-text("Misu") [data-open]'); await p.click('[data-act=care]'); await p.fill('[name=name]', 'Testilääke'); await p.fill('#modalForm [name=time]', '23:58'); await p.click('#modalForm .pri'); await p.waitForTimeout(2500);
+const med = async () => (await getPend()).filter(n => /Testilääke/.test(n.body)).length, m0 = await med(); await p.click('[data-care]'); await p.waitForSelector('.care.done'); await p.waitForTimeout(2500); const m1 = await med(); console.log('lääkemuistutuksia', m0, m1); assert.ok(m0 > 3 && m1 === m0 - 1, 'lääkemuistutus ajastui ja peruttiin'); await shot('19-hoito'); await p.click('[data-go=all]');
+await shot('14-kaksi'); pend = await getPend(); assert.ok(pend.length <= 60 && pend.some(n => n.title === 'Misu') && pend.some(n => n.title === 'Mauno'), 'molemmilla on muistutukset');
 while (await p.$('.pet:has-text("Mauno") .meal:not(.done)')) { await p.click('.pet:has-text("Mauno") .meal:not(.done)'); await p.waitForTimeout(500); }
 await d.shell('input keyevent 3'); await wait(3000); await shot('15-widget-kaksi'); const mb = await find(/text="Misu: aamuruoka annettu"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/); assert.ok(mb, 'widget näyttää kissan aterian'); await d.shell(`input tap ${mb[0]} ${mb[1]}`); await wait(4000);
 await p.waitForSelector('.pet:has-text("Misu") [data-meal="0"].done', { timeout: 15000 }); console.log('widget kirjasi kissan aterian');

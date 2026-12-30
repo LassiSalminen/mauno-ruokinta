@@ -21,7 +21,7 @@
 
   const isCat = dog => dog.kind === 'kissa', maxKg = dog => isCat(dog) ? 20 : 120;
   const newPet = () => ({ id: '', dog: { kind: 'koira', name: '', kg: null, age: 'aikuinen', active: false, photo: '' }, food: { type: 'kuiva', name: '', kcal100: null, dl: null },
-    meals: MEAL_TIMES[2].map(time => ({ time, g: 0 })), stock: null, used: null, feeds: [], warnDays: 7, thaw: true, start: null });
+    meals: MEAL_TIMES[2].map(time => ({ time, g: 0 })), stock: null, used: null, feeds: [], care: [], warnDays: 7, thaw: true, start: null });
   /** Ennen versiota 0.8.0 tilassa oli yksi koira. Siitä tulee lemmikki '0', jonka tiedot kulkevat perheessä entisillä avaimilla. */
   function migrate(d) {
     if (d.pets || !d.dog) return d;
@@ -107,6 +107,21 @@
       let y = x; if (heir && pals.includes(x)) { const { bag, ...dog } = x.dog; y = { ...x, dog: x === heir ? dog : { ...dog, bag: heir.id }, ...(x === heir && { warnDays: p.warnDays }) }; }
       return x.id === holder && next ? { ...y, stock: next } : y; }) };
   }
+  /* Hoito: lääkkeet, madotus, rokotukset ja kynnet. `next` = seuraava päivä (tyhjä, kun kerta-asia on tehty), `last` = viimeksi tehty. */
+  const CARE = { laake: { ic: '💊', name: 'Lääke', done: 'annettu', every: '1d' }, mato: { ic: '🪱', name: 'Madotus', done: 'annettu', every: '3m' }, rokote: { ic: '💉', name: 'Rokotus', done: 'annettu', every: '1y' }, kynnet: { ic: '✂️', name: 'Kynsien leikkuu', done: 'tehty', every: '1m' }, muu: { ic: '📌', name: 'Muu hoito', done: 'tehty', every: '' } };
+  const EVERY = { '': 'Ei toistu', '1d': 'Joka päivä', '7d': 'Joka viikko', '14d': 'Kahden viikon välein', '1m': 'Kuukausittain', '3m': '3 kuukauden välein', '6m': 'Puolen vuoden välein', '1y': 'Vuosittain', '3y': '3 vuoden välein' };
+  const noon = day => { const [y, m, d] = day.split('-').map(Number); return new Date(y, m - 1, d, 12).getTime(); };
+  /** Seuraava päivä. Kuun viimeinen päivä ei valu seuraavaan kuuhun (31.1. + 1 kk = 28.2.). */
+  function careNext(day, every) {
+    if (!EVERY[every]) return ''; const n = parseInt(every, 10), u = every.slice(-1); if (every === '') return '';
+    if (u === 'd') return ymd(at(noon(day), n, 12, 0));
+    const [y, m, d] = day.split('-').map(Number), k = m - 1 + n * (u === 'y' ? 12 : 1), last = new Date(y, k + 1, 0, 12); return ymd(new Date(y, k, Math.min(d, last.getDate()), 12).getTime());
+  }
+  const careName = c => c.name ? `${CARE[c.kind].name}: ${c.name}` : CARE[c.kind].name;
+  const careDone = (c, now, by) => ({ ...c, last: { d: ymd(now), t: now, ...(by && { by }) }, next: careNext(ymd(now), c.every) });
+  /** Tänään näytettävät: myöhässä olevat, tämän päivän ja tänään jo tehdyt. */
+  const careToday = (s, day) => (s.care || []).filter(c => (c.next && c.next <= day) || c.last?.d === day);
+  const careId = (c, day, pet) => notifId(at(noon(day), 0, ...c.time.split(':').map(Number)), 'c' + c.id, pet);
   /** Pysyvä tunnus ajasta ja lajista: näkyvissä oleva vanha ilmoitus ei saa vaihtua toiseksi, kun uudet ajastetaan. */
   const notifId = (t, kind, pet = '0') => { let h = 0; for (const c of `${pet}|${Math.round(t / 6e4)}|${kind}`) h = (Math.imul(h, 31) + c.charCodeAt(0)) | 0; return h & 0x7fffffff; };
   /** Muistutuksen Annettu-napin kirjaus, tai null jos ateria on jo annettu tai sitä ei enää ole. */
@@ -127,7 +142,7 @@
   /** Tulevat puhelimen ilmoitukset. Jo annetuista aterioista ei muistuteta. Kun lemmikkejä on paljon, lähimmät mahtuvat mukaan. */
   function notifications(S, now) {
     if (!S.remind) return [];
-    const out = [], low = [];
+    const out = [], low = [], care = [];
     for (const s of S.pets) {
       const add = (to, t, kind, body, extra, title = s.dog.name) => { if (t > now) to.push({ id: notifId(t, kind, s.id), at: t, title, body, ...(extra && { extra }) }); };
       for (let d = 0; d < 14; d++) {
@@ -136,13 +151,18 @@
           add(out, at(now, d, h, mm), i, `${TYPES[s.food.type].ic} ${mealName(s, i)}: ${g} g`, { day, slot: i, pet: s.id }); });
         if (s.food.type === 'raaka' && s.thaw) add(out, at(now, d, THAW_HOUR, 0), 5, `🧊 Ota huomisen ruoka sulamaan: ${dayG(s)} g`);
       }
+      for (const c of s.care || []) if (c.next) {
+        // Myöhässä olevasta muistutetaan kolmena päivänä, päivittäisestä kahden viikon ajan eteenpäin.
+        const first = c.next > ymd(now) ? noon(c.next) : now, [h, m] = c.time.split(':').map(Number);
+        for (let d = 0; d < (c.every === '1d' ? 14 : 3); d++) add(care, at(first, d, h, m), 'c' + c.id, `${CARE[c.kind].ic} ${careName(c)}${S.fam ? '. Katso ensin, onko joku jo merkinnyt sen.' : ''}`);
+      }
       const st = bagOwner(s, S.pets) === s && stock(s, now, S.pets);
       if (st && st.days != null && !st.low) add(low, at(now, st.days - s.warnDays + 1, STOCK_HOUR, 0), 6, `🛒 Ruoka loppuu pian. Jäljellä noin ${s.warnDays - 1} päivää.`, null, list(eaters(s, S.pets).map(p => p.dog.name)));
     }
-    const by = (a, b) => a.at - b.at, few = low.sort(by).slice(0, 10);
+    const by = (a, b) => a.at - b.at, few = low.sort(by).slice(0, 10).concat(care.sort(by).slice(0, 20));
     return out.sort(by).slice(0, MAX_NOTIF - few.length).concat(few).sort(by);
   }
 
-  const api = { newPet, migrate, sortPets, bagOwner, eaters, foodFrom, findFoods, byEan, removePet, isCat, maxKg, list, DAY, MEAL_TIMES, MEAL_NAMES, TYPES, ymd, at, num, kcal100, suggestDayG, splitDay, dayG, mealName, feedsOf, mealG, rebalance, firstDay, givenG, doneFeed, stock, prune, notifId, feedFromNotif, widget, notifications };
+  const api = { CARE, EVERY, careNext, careName, careDone, careToday, careId, newPet, migrate, sortPets, bagOwner, eaters, foodFrom, findFoods, byEan, removePet, isCat, maxKg, list, DAY, MEAL_TIMES, MEAL_NAMES, TYPES, ymd, at, num, kcal100, suggestDayG, splitDay, dayG, mealName, feedsOf, mealG, rebalance, firstDay, givenG, doneFeed, stock, prune, notifId, feedFromNotif, widget, notifications };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Logic = api;
 })(typeof self !== 'undefined' ? self : this);

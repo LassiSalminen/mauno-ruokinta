@@ -41,3 +41,9 @@ test('poistettu lemmikki poistuu kaikilta, vaikka toinen muuttaisi sitä samaan 
   }
 });
 test('lähetyksen aikana poistettu lemmikki ei palaa', () => { const go = server(), a = base({}, [cat()]); go(a, 'a'); a.pets[1].dog.kg = 5; const sent = Y.diff(a); a.pets.pop(); go(a, 'a', sent); assert.equal(a.pets.length, 1); go(a, 'a'); assert.deepEqual(Y.diff(a), []); assert.equal(a.pets.length, 1); });
+
+test('hoitomuistutus kulkee ja poistuu; lapsen puhelin lähettää vain ateriat', () => {
+  const go = server(), a = base(), b = base(), c = { id: 'aaaa', kind: 'laake', name: 'X', next: '2026-11-16', time: '09:00', every: '1d' }; go(a, 'a'); go(b, 'b'); a.pets[0].care = [c]; go(a, 'a'); go(b, 'b'); assert.deepEqual(b.pets[0].care, [c]); assert.deepEqual(Y.diff(b), []);
+  b.pets[0].care = [L.careDone(c, NOW, 'b')]; go(b, 'b'); go(a, 'a'); assert.equal(a.pets[0].care[0].next, '2026-11-17'); a.pets[0].care = []; go(a, 'a'); go(b, 'b'); assert.equal(b.pets[0].care.length, 0);
+  b.fam.child = true; b.pets[0].dog.kg = 99; b.pets[0].meals = []; b.pets[0].feeds.push(f('2026-11-16:0', 85)); assert.deepEqual(Y.diff(b).map(x => x.key), ['f:2026-11-16:0']);
+});

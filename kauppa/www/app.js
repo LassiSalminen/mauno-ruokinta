@@ -53,6 +53,7 @@ async function doSchedule() {
   await Notif.registerActionTypes({ types: [{ id: 'ateria', actions: [{ id: 'annettu', title: 'Annettu', foreground: true }] }] });
   // Annetun aterian muistutus pois näkyvistä
   const now = Date.now(), done = S.pets.flatMap(p => p.meals.flatMap((m, i) => L.doneFeed(p, L.ymd(now), i) ? [L.notifId(L.at(now, 0, ...m.time.split(':').map(Number)), i, p.id)] : []));
+  for (const p of S.pets) for (const c of p.care || []) if (c.last?.d === L.ymd(now)) done.push(L.careId(c, c.last.d, p.id));
   if (done.length) await Notif.removeDeliveredNotificationsById({ ids: done });
   const { notifications: old } = await Notif.getPending();
   const on = S.ready && S.remind && (await Notif.checkPermissions()).display === 'granted', list = on ? L.notifications(S, Date.now()) : [], keep = new Set(list.map(n => n.id));
@@ -93,7 +94,7 @@ async function run() {
       if (!S.ready || !Sync.diff(S).length) { sharePush().catch(console.warn); return true; }
     }
   } catch (e) {
-    if (e.code === 'ei-perhetta' && S.fam?.token === token) { S.fam = null; if (S.ready) S.left = true; else { S = clone(EMPTY); toast('Et ole enää perheessä.'); } D = null; app.oninput = null; view = 'home'; cur = null; closeModal(); persist(); render(); return false; }
+    if (e.code === 'ei-perhetta' && S.fam?.token === token) { const kid = S.fam.child; S.fam = null; if (S.ready && !kid) S.left = true; else { S = clone(EMPTY); toast('Et ole enää perheessä.'); } D = null; app.oninput = null; view = 'home'; cur = null; closeModal(); persist(); render(); return false; }
     if (e.code !== 'verkko') console.warn('sync', e.code); if (!offline) { offline = true; refresh(); }
   }
   return false;
@@ -101,34 +102,37 @@ async function run() {
 const who = id => S.fam?.members.find(m => m.id === id)?.name || 'Joku';
 const byTxt = f => !S.fam || !f.by ? '' : ` · ${f.by === S.fam.me ? 'sinä' : esc(who(f.by))}`;
 const nameField = () => input('Oma nimesi', 'me', '', 'maxlength="30" autocomplete="given-name" placeholder="esim. Äiti" required');
-function invite() {
-  if (S.fam) return sendInvite();
-  modal('Kutsu perheenjäsen', `<p>Näette kumpikin, ${esc(eaten())} ja kuka ruoan antoi. Tiliä ei tarvita.</p>${nameField()}<p class="note">Lemmikkien tiedot, kirjaukset ja nimesi tallentuvat silloin myös palvelimelle EU:hun.</p>`, 'Tee kutsu', v => {
-    if (!v.me.trim()) return false;
+const inviteChild = () => invite(true);
+function invite(kid) {
+  kid = kid === true; if (S.fam && !kid) return sendInvite();
+  modal(kid ? 'Lisää lapsen puhelin' : 'Kutsu perheenjäsen', `${kid ? `<p>Lapsi näkee lemmikit ja voi merkitä ruoan annetuksi. Muuta hän ei voi muuttaa.</p>${input('Lapsen nimi tai lempinimi', 'kid', '', 'maxlength="30" autocomplete="off" required')}` : `<p>Näette kumpikin, ${esc(eaten())} ja kuka ruoan antoi. Tiliä ei tarvita.</p>`}${S.fam ? '' : nameField()}${kid ? '<label class="chk"><input type="checkbox" name="ok" required><span>Olen lapsen huoltaja. Nimen ja ruokintakirjaukset saa tallentaa.</span></label>' : ''}<p class="note">Lemmikkien tiedot, kirjaukset ja nimesi tallentuvat silloin myös palvelimelle EU:hun.</p>`, 'Tee kutsu', v => {
+    const name = kid ? v.kid.trim() : ''; if ((kid && !name) || (!S.fam && !v.me.trim())) return false; if (S.fam) { sendInvite(name); return; }
     (async () => { try { const r = await call('perhe', { name: v.me }, null);
       for (const p of S.pets) p.feeds = p.feeds.map(f => f.slot == null ? f : { ...f, id: `${f.day}:${f.slot}` }); S.fam = { token: r.token, me: r.me, rev: 0, seen: {}, members: [{ id: r.me, name: v.me.trim(), gone: 0 }] };
-      await persist(); render(); await sendInvite(); } catch (e) { toast(NET); } })(); });
+      await persist(); render(); await sendInvite(name); } catch (e) { toast(NET); } })(); });
 }
-async function sendInvite() {
+async function sendInvite(kid) {
   try {
     if (!await sync()) throw 0;
-    const { code } = await call('kutsu'), url = `${API}/k/${code}`, text = `Liity perheeseen Mauno-sovelluksessa, niin näet, ${eaten()}: ${url}`, Share = plug('Share');
-    modal('Kutsu on valmis', '<p>Lähetä linkki perheenjäsenelle. Hän asentaa Maunon, avaa linkin ja on mukana.</p><p class="note">Linkki toimii viikon ja yhdelle puhelimelle. Samalla tavalla saat tiedot omaan uuteen puhelimeesi.</p>', 'Lähetä linkki', () => {
+    const { code } = await call('kutsu', kid ? { child: true, name: kid } : {}); if (kid && !code.startsWith(KID)) return toast('Palvelin pitää päivittää ensin.');
+    const url = `${API}/k/${code}`, text = kid ? `${kid}, avaa tämä omalla puhelimellasi, niin näet, ${eaten()}: ${url}` : `Liity perheeseen Mauno-sovelluksessa, niin näet, ${eaten()}: ${url}`, Share = plug('Share');
+    modal('Kutsu on valmis', kid ? '<p>Asenna Mauno lapsen puhelimeen, lähetä linkki sinne ja avaa se. Lapsen ei tarvitse kirjoittaa mitään.</p><p class="note">Linkki toimii viikon ja yhdelle puhelimelle.</p>' : '<p>Lähetä linkki perheenjäsenelle. Hän asentaa Maunon, avaa linkin ja on mukana.</p><p class="note">Linkki toimii viikon ja yhdelle puhelimelle. Samalla tavalla saat tiedot omaan uuteen puhelimeesi.</p>', 'Lähetä linkki', () => {
       if (Share) Share.share({ text, dialogTitle: 'Lähetä kutsu' }).catch(() => {}); else if (navigator.share) navigator.share({ text }).catch(() => {}); else navigator.clipboard.writeText(text).then(() => toast('Linkki kopioitu')); });
   } catch { toast(NET); }
 }
-const codeOf = t => /(?:^|k\/)([\w-]{16,64})\s*$/.exec(String(t).trim())?.[1];
+const KID = 'lapsi-', codeOf = t => /(?:^|k\/)([\w-]{16,64})\s*$/.exec(String(t).trim())?.[1];
 function join(code) {
   if (S.fam) return toast('Olet jo perheessä. Poistu siitä ensin asetuksista.');
-  modal('Liity perheeseen', `${code ? '' : input('Kutsulinkki', 'link', '', 'autocomplete="off" placeholder="https://…" required')}${nameField()}${S.ready ? `<p class="note">Tämän puhelimen tiedot (${esc(names())}) korvataan perheen tiedoilla.</p>` : ''}`, 'Liity', v => {
-    const c = code || codeOf(v.link); if (!c) { toast('Linkki ei näytä oikealta.'); return false; } if (!v.me.trim()) return false;
-    (async () => { try { const r = await call('liity', { code: c, name: v.me }, null);
-      S = { ...clone(EMPTY), fam: { token: r.token, me: r.me, rev: 0, seen: {}, members: [] } }; D = null; step = 0; view = 'home'; cur = null; app.oninput = null; await persist(); render(); await sync(); }
+  const kid = code?.startsWith(KID);
+  modal(kid ? 'Tästä tulee lapsen puhelin' : 'Liity perheeseen', `${code ? '' : input('Kutsulinkki', 'link', '', 'autocomplete="off" placeholder="https://…" required')}${kid ? '<p>Näet lemmikit ja voit painaa nappia, kun annat ruoan.</p>' : code ? nameField() : nameField().replace(' required', '')}${S.ready ? `<p class="note">Tämän puhelimen tiedot (${esc(names())}) korvataan perheen tiedoilla.</p>` : ''}`, 'Liity', v => {
+    const c = code || codeOf(v.link); if (!c) { toast('Linkki ei näytä oikealta.'); return false; } if (!c.startsWith(KID) && !v.me.trim()) { toast('Kirjoita oma nimesi.'); return false; }
+    (async () => { try { const r = await call('liity', { code: c, name: v.me || '' }, null);
+      S = { ...clone(EMPTY), fam: { token: r.token, me: r.me, rev: 0, seen: {}, members: [], ...(r.child && { child: true }) } }; D = null; step = 0; view = 'home'; cur = null; app.oninput = null; await persist(); render(); await sync(); }
       catch (e) { toast(e.code === 'kutsu' ? 'Kutsu on vanhentunut tai jo käytetty. Pyydä uusi.' : e.code === 'taynna' ? 'Perhe on täynnä.' : NET); } })(); });
 }
 const waiting = () => { app.innerHTML = '<h1>Haetaan perheen tietoja…</h1><p class="note">Tähän tarvitaan verkkoyhteys.</p><div class="nav"><button class="line" id="cancel">Peruuta</button><button class="pri" id="retry">Yritä uudelleen</button></div>'; $('retry').onclick = () => sync().then(ok => { if (!ok) toast(NET); }); $('cancel').onclick = () => { call('poistu').catch(() => {}); S = clone(EMPTY); persist(); render(); }; };
-const famCard = () => !S.fam ? `<section class="card" id="fam"><h2>Perhe</h2><p class="note">Näette kaikki, onko ruoka jo annettu ja kuka sen antoi.</p><button class="pri" data-act="invite">Kutsu perheenjäsen</button><button class="line" data-act="join">Sain kutsun</button></section>`
-  : `<section class="card" id="fam"><h2>Perhe</h2>${S.fam.members.filter(m => !m.gone).map(m => `<div class="row"><span>${esc(m.name)}${m.id === S.fam.me ? ' (sinä)' : ''}</span>${m.id === S.fam.me ? '' : `<button class="line" data-kick="${esc(m.id)}" aria-label="Poista ${esc(m.name)}">Poista</button>`}</div>`).join('')}<button class="pri" data-act="invite">Kutsu perheenjäsen</button><button class="line danger" data-act="leave">Poistu perheestä</button></section>`;
+const famCard = () => !S.fam ? `<section class="card" id="fam"><h2>Perhe</h2><p class="note">Näette kaikki, onko ruoka jo annettu ja kuka sen antoi.</p><button class="pri" data-act="invite">Kutsu perheenjäsen</button><button class="line" data-act="inviteChild">Lisää lapsen puhelin</button><button class="line" data-act="join">Sain kutsun</button></section>`
+  : `<section class="card" id="fam"><h2>Perhe</h2>${S.fam.members.filter(m => !m.gone).map(m => `<div class="row"><span>${esc(m.name)}${m.id === S.fam.me ? ' (sinä)' : m.child ? ' (lapsi)' : ''}</span>${m.id === S.fam.me ? '' : `<button class="line" data-kick="${esc(m.id)}" aria-label="Poista ${esc(m.name)}">Poista</button>`}</div>`).join('')}<button class="pri" data-act="invite">Kutsu perheenjäsen</button><button class="line" data-act="inviteChild">Lisää lapsen puhelin</button><button class="line danger" data-act="leave">Poistu perheestä</button></section>`;
 const kick = id => modal(`Poistetaanko ${who(id)} perheestä?`, '<p>Hän ei enää näe uusia ruokintoja. Hänen vanhat kirjauksensa jäävät.</p>', 'Poista', () => { call('poistu', { id }).then(sync).then(() => { if (view === 'settings') settings(); }).catch(() => toast(NET)); });
 
 /* ---------- ilmoituspalkki ja ikkuna ---------- */
@@ -159,6 +163,7 @@ const ava = dog => dog.photo ? `<img src="${esc(dog.photo)}" alt="">` : L.isCat(
 let view = 'home', shownDay = L.ymd(Date.now());
 function render() {
   if (!S.ready) return S.fam ? waiting() : wizard();
+  if (S.fam?.child) return childView();
   if (view === 'add' || !S.pets.length) return wizard();
   if (cur && !P()) cur = null;
   if (view === 'settings') return settings();
@@ -176,12 +181,58 @@ const famBars = () => `${S.left ? '<div class="alert" role="alert"><span><b>Et o
 const famAsk = () => !S.fam && !S.noFam ? '<section class="card"><h2>Ruokitteko yhdessä?</h2><p class="note">Kutsu perhe mukaan, niin kaikki näkevät, onko ruoka jo annettu.</p><div class="acts"><button class="line" data-act="noFam">Ei nyt</button><button class="pri" data-act="invite">Kutsu</button></div></section>' : '';
 const ADD = '<button class="line" data-act="add">＋ Lisää koira tai kissa</button>';
 const GEAR = '<button class="icon" data-go="settings" aria-label="Asetukset">⚙️</button>', BACK = '<button class="icon" data-go="home" aria-label="Takaisin">←</button>';
+/** Lapsen näkymä: vain lemmikit ja isot napit. Annettu on vihreä, antamatta oleva valkoinen. */
+function childView() {
+  const now = Date.now(), day = shownDay = L.ymd(now), open = S.pets.some(p => p.meals.some((_, i) => !L.doneFeed(p, day, i)));
+  app.innerHTML = `<h1>${!S.pets.length ? 'Ei vielä lemmikkejä' : open ? 'Kuka saa ruokaa?' : 'Kaikki ovat syöneet! 🎉'}</h1>${famBars()}
+    ${S.pets.map(p => `<section class="card"><div class="who"><span class="ava">${ava(p.dog)}</span><span><b>${esc(p.dog.name)}</b></span></div>${p.meals.map((m, i) => { const f = L.doneFeed(p, day, i);
+      return `<button class="kid ${f ? 'given' : ''}" data-meal="${i}" data-pet="${esc(p.id)}" aria-label="${esc(`${p.dog.name}, ${L.mealName(p, i)}, ${f ? `annettu klo ${hm(f.t)}` : `klo ${dot(m.time)}, ei vielä annettu`}`)}"><span class="ic">${f ? '✅' : L.TYPES[p.food.type].ic}</span><span class="t">${L.mealName(p, i)}<small>${f ? `Annettu! Klo ${hm(f.t)}${byTxt(f)}` : `Klo ${dot(m.time)} · ${gTxt(p, L.mealG(m, day))}`}</small></span></button>`; }).join('')}</section>`).join('')}
+    ${open ? '<p class="note" style="text-align:center">Paina nappia, kun olet antanut ruoan.</p>' : ''}<button class="quiet" data-act="adult">Aikuiselle</button>`;
+}
+function childMeal(p, i) {
+  const f = L.doneFeed(p, shownDay, i), name = L.mealName(p, i);
+  if (!f) return addFeed(p, { slot: i, g: L.mealG(p.meals[i], shownDay) }, `${name} annettu. Hienoa!`);
+  if (f.by !== S.fam.me) return toast(label(p, `${name} on jo annettu. Älä anna uudestaan.`));
+  modal(label(p, `${name} on jo annettu`), '<p>Painoitko vahingossa?</p>', 'En antanut ruokaa', () => delFeed(p.id, f.id, 'Kirjaus poistettu'));
+}
+/** Laskutehtävä pitää pienen lapsen poissa aikuisen toiminnoista. */
+function adult() {
+  const n = () => 6 + Math.floor(Math.random() * 4), a = n(), b = n();
+  modal('Vain aikuiselle', input(`Paljonko on ${a} × ${b}?`, 'x', '', 'inputmode="numeric" autocomplete="off" required'), 'Jatka', v => {
+    if (Number(v.x) !== a * b) { toast('Väärin. Pyydä aikuinen avuksi.'); return; }
+    setTimeout(() => modal('Lapsen puhelin', `<p>Voit poistaa perheen tiedot tästä puhelimesta. Aikuinen voi kutsua lapsen myöhemmin uudestaan.</p>${PRIVACY}`, 'Poista tiedot', () => { call('poistu').then(() => { S = clone(EMPTY); cur = null; persist(); render(); }).catch(() => toast(NET)); }), 0); });
+}
+const PRIVACY = `<a class="link" href="${API}/tietosuoja" target="_blank" rel="noopener">Tietosuojaseloste</a>`;
+
+/* ---------- hoito: lääkkeet, madotus, rokotukset ja kynnet ---------- */
+const fin = day => { const [y, m, d] = day.split('-').map(Number); return `${d}.${m}.${y === new Date().getFullYear() ? '' : y}`; };
+/** Etusivulla näkyy vain se, mikä on ajankohtaista tänään. */
+const careBtns = (p, day) => L.careToday(p, day).map(c => { const k = L.CARE[c.kind], due = c.next && c.next <= day;
+  return `<button class="care ${due ? '' : 'done'}" data-care="${esc(c.id)}" data-pet="${esc(p.id)}"><span class="ic">${due ? k.ic : '✅'}</span><span class="t">${esc(L.careName(c))}<small>${due ? (c.next < day ? `Piti tehdä ${fin(c.next)}` : `Tänään klo ${dot(c.time)}`) : `${k.done[0].toUpperCase()}${k.done.slice(1)} klo ${hm(c.last.t)}${byTxt(c.last)}`}</small></span>${due ? '<span class="pill">Merkitse</span>' : ''}</button>`; }).join('');
+const careCard = p => `<section class="card" id="care"><h2>Hoito</h2>${(p.care || []).length ? [...p.care].sort((a, b) => (a.next || '9') < (b.next || '9') ? -1 : 1).map(c => `<button class="who" data-careedit="${esc(c.id)}"><span class="cic">${L.CARE[c.kind].ic}</span><span><b class="s">${esc(L.careName(c))}</b><small>${c.next ? `Seuraavaksi ${fin(c.next)} klo ${dot(c.time)}` : 'Tehty'}${c.last ? `, viimeksi ${fin(c.last.d)}` : ''}</small></span><span aria-hidden="true">›</span></button>`).join('') : '<p class="note">Muistutukset lääkkeistä, madotuksesta, rokotuksista ja kynsistä.</p>'}<button class="line" data-act="care">＋ Lisää muistutus</button></section>`;
+function careTap(pid, id) {
+  const p = byId(pid), c = p?.care?.find(x => x.id === id); if (!c || L.ymd(Date.now()) !== shownDay) return render();
+  const k = L.CARE[c.kind], put = x => { const q = byId(pid); if (q) { q.care = (q.care || []).map(y => y.id === id ? x : y); save(); } render(); };
+  // Edellinen tila mukaan, jotta vahingossa merkityn voi perua myös myöhemmin.
+  if (c.next && c.next <= shownDay) { const { last, next } = c; put({ ...L.careDone(c, Date.now(), S.fam?.me), old: { next, ...(last && { last }) } }); return toast(label(p, `${L.careName(c)} ${k.done}`), () => put(c)); }
+  modal(`${label(p, L.careName(c))} on jo ${k.done}`, '<p>Painoitko vahingossa?</p>', 'Poista merkintä', () => { const { old, last, ...rest } = c; put({ ...rest, ...(old || { next: shownDay }) }); });
+}
+function careEdit(id) {
+  const p = P(), pid = p.id, c = (p.care || []).find(x => x.id === id), x = c || { kind: 'laake', name: '', next: L.ymd(Date.now()), time: '09:00', every: '1d' };
+  const sel = (label, name, opts, v) => `<label class="f">${label}<select name="${name}">${opts.map(([k, t]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`;
+  modal(c ? 'Muokkaa muistutusta' : 'Uusi muistutus', `${sel('Mitä?', 'kind', Object.entries(L.CARE).map(([k, t]) => [k, `${t.ic} ${t.name}`]), x.kind)}${input('Nimi (vapaaehtoinen)', 'name', x.name, 'maxlength="40" autocomplete="off" placeholder="esim. valmisteen nimi"')}
+    <div class="two">${input('Seuraava', 'next', x.next, `type="date" ${c && !c.next ? '' : 'required'}`)}${input('Kello', 'time', x.time, 'type="time" required')}</div>${sel('Toistuu', 'every', Object.entries(L.EVERY), x.every)}<p class="note">Noudata eläinlääkärin ja pakkauksen ohjetta.</p>${c ? '<button type="button" class="line danger" id="cDel">Poista muistutus</button>' : ''}`, 'Tallenna',
+    v => { const q = byId(pid); if (!q) return render(); const n = { ...(q.care || []).find(y => y.id === id), id: id || rid().slice(-12), kind: v.kind, name: v.name.trim(), next: v.next, time: v.time, every: v.every };
+      q.care = (q.care || []).filter(y => y.id !== n.id).concat(n); save(); render(); if (!S.remind) toast('Muistutukset ovat pois päältä. Saat ne päälle asetuksista.'); },
+    el => { if (!c) el.querySelector('[name=kind]').onchange = e => { el.querySelector('[name=every]').value = L.CARE[e.target.value].every; };
+      if (c) el.querySelector('#cDel').onclick = () => { closeModal(); const q = byId(pid); if (q) { q.care = q.care.filter(y => y.id !== id); save(); } render(); toast('Muistutus poistettu', () => { const r = byId(pid); if (r) { r.care = (r.care || []).concat(c); save(); } render(); }); }; });
+}
 /** Kaikki lemmikit samassa näkymässä: jokaisen ateriat kirjataan suoraan tästä. */
 function all() {
   const now = Date.now(), day = shownDay = L.ymd(now), open = S.pets.reduce((a, p) => a + p.meals.filter((_, i) => !L.doneFeed(p, day, i)).length, 0);
   app.innerHTML = `<header class="top"><div><h1>Tänään</h1><p class="note">${open ? `${open} ${open === 1 ? 'ateria' : 'ateriaa'} antamatta` : 'Kaikki ruoat annettu tänään'}</p></div>${GEAR}</header>
     ${S.pets.filter(p => L.bagOwner(p, S.pets) === p).map(p => lowBar(p, names(L.eaters(p, S.pets)))).join('')}${famBars()}
-    ${S.pets.map(p => `<section class="card pet"><button class="who" data-open="${esc(p.id)}"><span class="ava">${ava(p.dog)}</span><span><b>${esc(p.dog.name)}</b><small>${status(p, day)}</small></span><span aria-hidden="true">›</span></button><div class="meals">${mealBtns(p, day, now, true)}</div></section>`).join('')}
+    ${S.pets.map(p => `<section class="card pet"><button class="who" data-open="${esc(p.id)}"><span class="ava">${ava(p.dog)}</span><span><b>${esc(p.dog.name)}</b><small>${status(p, day)}</small></span><span aria-hidden="true">›</span></button><div class="meals">${mealBtns(p, day, now, true)}</div>${careBtns(p, day)}</section>`).join('')}
     ${famAsk()}${ADD}`;
 }
 /** Yhden lemmikin näkymä. */
@@ -192,7 +243,7 @@ function home() {
     return `<div>${WD[new Date(t).getDay()]}<b class="${n === p.meals.length ? 'ok' : ''}">${n}/${p.meals.length}</b></div>`; }).join('');
   app.innerHTML = `<header class="top">${many() ? '<button class="icon" data-go="all" aria-label="Kaikki lemmikit">←</button>' : ''}<div class="ava">${ava(p.dog)}</div><div><h1>${esc(p.dog.name)}</h1><p class="note">${status(p, day)}</p></div>${GEAR}</header>
     ${lowBar(p)}${p.news ? '<div class="alert"><span>Ruoan tiedot löytyivät. Tarkista päivän määrä.</span><button data-go="settings">Tarkista</button></div>' : ''}${famBars()}
-    ${mealBtns(p, day, now)}
+    ${mealBtns(p, day, now)}${careBtns(p, day)}
     ${many() ? '' : famAsk()}
     <section class="card"><div class="row"><h2>Tänään annettu</h2><b>${nf(given, 0)} / ${nf(total, 0)} g</b></div><div class="bar"><i style="width:${Math.min(100, total ? given / total * 100 : 0)}%"></i></div>
       ${extra.map(f => `<div class="row"><span>Lisäannos klo ${hm(f.t)} · ${gTxt(p, f.g)}${byTxt(f)}</span><button class="line" data-del="${esc(f.id)}">Poista</button></div>`).join('')}
@@ -201,6 +252,7 @@ function home() {
       ${st ? `<div class="row"><span class="big">${nf(st.g / 1000)} kg</span>${st.days != null ? `<span>noin ${st.days} päivää</span>` : ''}</div>${st.days ? `<p class="note">Loppuu arviolta ${date(st.end)}</p>` : ''}`
         : '<p class="note">Kerro, paljonko ruokaa on, niin näet milloin se loppuu.</p>'}
       <div class="acts"><button class="${st ? '' : 'pri'}" data-act="bag">＋ Uusi pakkaus</button>${st ? '<button class="line" data-act="fix">Korjaa määrä</button>' : ''}</div></section>
+    ${careCard(p)}
     <section class="card"><h2>Viimeiset 7 päivää</h2><div class="week">${week}</div></section>${many() ? '' : ADD}`;
 }
 const rid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -210,6 +262,7 @@ function delFeed(pid, id, txt) { const p = byId(pid); if (p) { p.feeds = p.feeds
 function meal(pid, i) {
   // Keskiyön jälkeen vanha näkymä ei saa kirjata eilistä: piirretään uusi päivä ja annetaan käyttäjän painaa uudestaan.
   const p = byId(pid); if (!p || L.ymd(Date.now()) !== shownDay) return render();
+  if (S.fam?.child) return childMeal(p, i);
   const f = L.doneFeed(p, shownDay, i), name = L.mealName(p, i);
   if (!f) return addFeed(p, { slot: i, g: L.mealG(p.meals[i], shownDay) }, `${name} annettu`);
   modal(`${label(p, name)} on jo annettu`, `<div class="two">${field('Määrä', 'g', f.g, 'g')}${input('Kellonaika', 'time', hm(f.t).replace('.', ':'), 'type="time" required')}</div><button type="button" class="line danger" id="mDel">Poista kirjaus</button>`, 'Tallenna',
@@ -223,7 +276,7 @@ const ACT = {
   widget: async () => { const r = await Widget.add().catch(() => null); if (!r?.ok) toast('Paina kotinäyttöä pitkään, valitse Widgetit ja etsi Mauno.'); },
   add: () => { D = null; step = 0; view = 'add'; render(); scrollTo(0, 0); },
   seen: () => { S.left = false; save(); render(); },
-  invite, join: () => join(), noFam: () => { S.noFam = true; save(); render(); },
+  invite: () => invite(), inviteChild, adult, care: () => careEdit(), join: () => join(), noFam: () => { S.noFam = true; save(); render(); },
   leave: () => modal('Poistutaanko perheestä?', '<p>Tähän puhelimeen jää kopio tiedoista, mutta et enää näe muiden kirjauksia.</p>', 'Poistu', () => { call('poistu').then(() => { S.fam = null; persist(); render(); toast('Poistuit perheestä.'); }).catch(() => toast(NET)); }),
   extra: () => { const id = P().id; modal('Lisäannos', field('Paljonko annoit?', 'g', '', 'g'), 'Kirjaa', v => { const g = Math.round(L.num(v.g) || 0); if (!(g > 0)) { toast('Anna määrä grammoina.'); return false; } const p = byId(id); if (p) addFeed(p, { slot: null, g }, 'Lisäannos kirjattu'); else render(); }); },
   bag: pid => { const p = byId(pid) || P(), id = p.id, kg0 = L.bagOwner(p, S.pets).bagKg; modal('Uusi pakkaus', `${field('Paljonko ruokaa tuli lisää?', 'kg', comma(kg0), 'kg')}<p class="note">Lisätään jäljellä olevan ruoan päälle.</p>`, 'Lisää', v => { const kg = L.num(v.kg); if (!(kg > 0)) { toast('Anna määrä kiloina.'); return false; }
@@ -257,12 +310,13 @@ async function loadFoods() {
 }
 /** Puuttuvana ilmoitettu ruoka on täydennetty: tiedot käyttöön ja kerrotaan siitä. Omia annoksia ei muuteta. */
 async function fillFoods() {
-  if (!S.pets.some(p => p.food.miss)) return; await loadFoods(); let hit = false;
+  if (S.fam?.child || !S.pets.some(p => p.food.miss)) return; await loadFoods(); let hit = false;
   for (const p of S.pets) { const r = p.food.miss && foods.find(x => x[7] === p.food.miss); if (!r) continue; p.food = L.foodFrom(r); if (!p.dog.bag) p.news = true; hit = true; }
   if (hit) { save(); refresh(); }
 }
 /** Ilmoittaa puuttuvan ruoan. Jos verkkoa ei ole, yritetään seuraavalla kerralla uudestaan. */
 async function reportFoods() {
+  if (S.fam?.child) return;
   for (const p of S.pets) { const f = p.food; if (!f.ask || p.dog.bag) continue;
     try { const { id } = await call('puuttuu', { name: f.name, kind: L.isCat(p.dog) ? 'c' : 'k', ...(f.ean && { ean: f.ean }) }, null), q = byId(p.id); if (!q || q.food.name !== f.name || !q.food.ask) continue; const { ask, ean, ...food } = q.food; for (const e of L.eaters(q, S.pets)) e.food = { ...clone(food), miss: id }; save(); } catch { return; } }
 }
@@ -391,8 +445,8 @@ function settings() {
   const common = () => `${many() ? `<section class="card"><h2>Lemmikit</h2>${S.pets.map(x => `<button class="who" data-edit="${esc(x.id)}"><span class="ava">${ava(x.dog)}</span><span><b>${esc(x.dog.name)}</b><small>${nf(x.dog.kg)} kg · ${nf(L.dayG(x), 0)} g päivässä</small></span><span aria-hidden="true">›</span></button>`).join('')}${ADD}</section>` : ADD}
     ${famCard()}
     ${Widget ? `<section class="card"><h2>Kotinäyttö</h2><p class="note">${cap.getPlatform() === 'ios' ? 'Näet widgetistä suoraan, onko ruoka jo annettu. Paina kotinäyttöä tai lukitusnäyttöä pitkään, valitse muokkaus ja etsi Mauno.</p>' : 'Näet widgetistä suoraan, onko ruoka jo annettu.</p><button class="line" data-act="widget">Lisää widget</button>'}</section>` : ''}
-    <section class="card"><h2>Tietosi</h2><p class="note">${S.fam ? 'Tiedot ovat perheenne puhelimissa ja palvelimella EU:ssa. Kun viimeinen poistuu perheestä, ne poistetaan palvelimelta.' : 'Lemmikkien tiedot ovat vain tässä puhelimessa.'}</p><button class="line danger" id="wipe">Poista kaikki tiedot</button></section>
-    <p class="note" style="text-align:center">Mauno 0.9.0</p>`;
+    <section class="card"><h2>Tietosi</h2><p class="note">${S.fam ? 'Tiedot ovat perheenne puhelimissa ja palvelimella EU:ssa. Kun viimeinen aikuinen poistuu perheestä, ne poistetaan palvelimelta.' : 'Lemmikkien tiedot ovat vain tässä puhelimessa.'}</p>${PRIVACY}<button class="line danger" id="wipe">Poista kaikki tiedot</button></section>
+    <p class="note" style="text-align:center">Mauno 0.10.0</p>`;
   app.innerHTML = `<header class="top">${BACK}<div><h1>Asetukset</h1></div></header>${pet}${p && many() ? '<button class="line danger" data-act="remove">Poista lemmikki</button>' : common()}`;
   if (p) {
     bind(settings, () => { $('ok').disabled = !readyAll(); $('miss').textContent = PARTS.map(missing).filter(Boolean).join(' '); });
@@ -409,8 +463,8 @@ $('file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if
   r.onload = () => { const im = new Image(); im.onload = () => { const c = document.createElement('canvas'), m = Math.min(im.width, im.height); c.width = c.height = 240; c.getContext('2d').drawImage(im, (im.width - m) / 2, (im.height - m) / 2, m, m, 0, 0, 240, 240); D.dog.photo = c.toDataURL('image/jpeg', .82); settings(); };
     im.onerror = () => toast('Kuvaa ei voitu lukea.'); im.src = r.result; }; r.readAsDataURL(f); };
 
-app.addEventListener('click', e => { const b = e.target.closest('[data-meal],[data-act],[data-go],[data-del],[data-kick],[data-open],[data-edit]'); if (!b) return; const d = b.dataset;
-  if (d.meal != null) return meal(d.pet, +d.meal); if (d.act) return ACT[d.act](d.pet); if (d.kick) return kick(d.kick); if (d.del) return delFeed(P().id, d.del, 'Lisäannos poistettu');
+app.addEventListener('click', e => { const b = e.target.closest('[data-meal],[data-act],[data-go],[data-del],[data-kick],[data-open],[data-edit],[data-care],[data-careedit]'); if (!b) return; const d = b.dataset;
+  if (d.meal != null) return meal(d.pet, +d.meal); if (d.care) return careTap(d.pet, d.care); if (d.careedit) return careEdit(d.careedit); if (d.act) return ACT[d.act](d.pet); if (d.kick) return kick(d.kick); if (d.del) return delFeed(P().id, d.del, 'Lisäannos poistettu');
   if (d.open || d.edit) cur = d.open || d.edit; if (d.go === 'all') cur = null;
   D = null; app.oninput = null; view = d.edit || d.go === 'settings' ? 'settings' : 'home'; render(); scrollTo(0, 0); });
 // Android: takaisin-ele sulkee ikkunan tai palaa etusivulle, vasta sitten sovellus sulkeutuu

@@ -42,3 +42,12 @@ test('ruokalista: puuttuva ilmoitetaan, täydennetään salasanalla ja tulee lis
   const f = { act: 'add', alias: a.id, brand: 'Testi', name, kind: 'c', type: 'marka', kcal: '81,4' }; assert.equal((await post(f, { origin: 'https://paha.example' })).status, 403); assert.equal((await post({ ...f, kcal: '3800' })).status, 400); assert.equal((await post(f)).status, 303);
   const l = await (await fetch(`${U}/ruoat`)).json(), row = l.find(r => r[7] === a.id); assert.deepEqual(row.slice(1, 6), ['Testi', name, 'c', 'marka', 81]); assert.ok(l.length > 30); assert.ok(!(await (await get(auth)).text()).includes(`value="${a.id}"`));
 });
+
+test('lapsen puhelin: nimi kutsusta, vain ateriat, ei toisen kirjauksia, ei kutsuja', async () => {
+  const a = await call('perhe', { name: 'Äiti' }); let r = await call('sync', { push: [x('dog', { name: 'M' }), x('f:2026-11-16:0', { g: 1 }), x('c:aaaa', { kind: 'laake' })] }, a.token); assert.equal(r.items.length, 3); const v = r.rev;
+  assert.equal((await call('kutsu', { child: true, name: ' ' }, a.token)).s, 400); const { code } = await call('kutsu', { child: true, name: 'Eetu' }, a.token); assert.match(code, /^lapsi-/); const c = await call('liity', { code, name: 'Huijari' }); assert.equal(c.child, true); assert.equal(c.name, 'Eetu');
+  r = await call('sync', { since: v, push: [x('dog', { name: 'X' }, v), x('dog', null, v), x('c:aaaa', null, v), x('f:testi', { g: 9 }), x('f:2026-11-16:0', null, v), x('f:2026-11-16:1', { g: 2 })] }, c.token); assert.equal(r.s, 200); const get = k => r.items.find(i => i.key === k)?.json;
+  assert.equal(get('dog'), '{"name":"M"}'); assert.equal(get('c:aaaa'), '{"kind":"laake"}'); assert.equal(get('f:testi'), undefined); assert.equal(get('f:2026-11-16:0'), '{"g":1}'); assert.equal(get('f:2026-11-16:1'), '{"g":2}'); assert.equal(r.members.find(m => m.id === c.me).child, 1);
+  r = await call('sync', { since: r.rev, push: [x('f:2026-11-16:1', null, r.rev)] }, c.token); assert.equal(get('f:2026-11-16:1'), null, 'oman voi perua');
+  assert.equal((await call('kutsu', {}, c.token)).s, 403); assert.equal((await call('poistu', { id: a.me }, c.token)).s, 403); await call('poistu', {}, a.token); assert.equal((await call('sync', {}, c.token)).s, 401, 'kun aikuisia ei ole, tiedot poistuvat');
+});
