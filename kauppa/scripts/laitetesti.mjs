@@ -93,7 +93,7 @@ await p.click('[data-act=add]'); await p.click('[data-v=kissa]'); await p.fill('
 // Viivakoodin lukija avautuu ja sulkeutuu, ja ruoka löytyy mukana tulevasta listasta
 await d.shell(`pm grant ${PKG} android.permission.CAMERA`); await p.click('#scan'); await wait(6000); const cam = String(await d.shell('dumpsys activity activities | grep -E "topResumedActivity|ResumedActivity"')); console.log('lukija', cam.trim().slice(0, 200)); await shot('17-lukija'); assert.ok(cam.includes(PKG) && !cam.includes('MainActivity'), 'viivakoodin lukija avautuu');
 await d.shell('input keyevent 4'); await wait(3000); await p.fill('[name=q]', 'bilanx steril'); await p.click('[data-food]'); await p.waitForSelector('.hit.on'); await shot('18-ruoka'); console.log('ruoka valittu listalta');
-for (let i = 0; i < 2; i++) await p.click('#next');
+await p.click('#next'); assert.equal(await p.textContent('#cup0'), '1 kuppi'); await shot('19-kuppi'); await p.click('#next');
 await p.waitForSelector('.pet >> nth=1'); await p.waitForTimeout(3000);
 // Hoito: lääkemuistutus ajastuu, ja merkitty siirtyy huomiseen
 await p.click('.pet:has-text("Misu") [data-open]'); await p.click('[data-act=care]'); await p.fill('[name=name]', 'Testilääke'); await p.fill('#modalForm [name=time]', '23:58'); await p.click('#modalForm .pri'); await p.waitForTimeout(2500);

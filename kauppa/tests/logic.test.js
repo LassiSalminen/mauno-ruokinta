@@ -108,3 +108,12 @@ test('hoito: seuraava päivä, merkintä ja muistutukset', () => {
   const S = { remind: true, pets: [p] }, n = L.notifications(S, now), med = n.filter(x => /Lääke/.test(x.body)), vac = n.filter(x => /Rokotus/.test(x.body)); assert.equal(med.length, 13); assert.equal(vac.length, 3); assert.equal(L.ymd(vac[0].at), '2027-01-20'); assert.equal(vac[0].title, 'M'); assert.ok(!vac[0].extra); assert.equal(new Set(n.map(x => x.id)).size, n.length);
   assert.equal(L.careId(c, '2026-11-17', '0'), med[0].id); p.care = Array.from({ length: 9 }, (_, i) => ({ ...c, id: 'cc' + i })); const m = L.notifications(S, now); assert.ok(m.length <= 60 && m.filter(x => x.extra).length === 13);
 });
+
+test('mittakuppi: teksti, arvio, varasto ja muistutus', () => {
+  assert.deepEqual([0.25, 1, 1.5, 2, 0.4].map(L.cupTxt), ['¼ kuppia', '1 kuppi', '1½ kuppia', '2 kuppia', '0,4 kuppia']);
+  const p = { ...L.newPet(), id: '0', meals: [{ time: '08:00', g: 0, cups: 1.5 }, { time: '17:00', g: 0, cups: 1 }], stock: { g: 2000, t: NOW - H } }; p.dog.name = 'M'; L.settle(p); assert.equal(L.dayG(p), 250); assert.equal(L.stock(p, NOW), null);
+  const day = L.ymd(NOW), f = L.feedFromNotif(p, { day, slot: 0 }, NOW); assert.equal(f.cups, 1.5); assert.equal(f.est, 1); p.feeds = [{ ...f, c: NOW }]; assert.equal(L.givenCups(p, day), 1.5); assert.equal(L.rebalance(p, p.meals, day)[1].now, undefined);
+  p.food.cup = 80; L.settle(p); assert.equal(p.feeds[0].g, 120); assert.equal(p.feeds[0].est, undefined); assert.equal(L.stock(p, NOW).g, 1880); assert.ok(L.notifications({ remind: true, pets: [p] }, NOW).some(n => n.body.endsWith('Iltaruoka: 1 kuppi')));
+  // Paino ei selviä, mutta siirrytään grammoihin: arvio korvautuu oikealla annoksella
+  const q = { ...L.newPet(), meals: [{ time: '08:00', g: 90 }], feeds: [{ slot: 0, cups: 1, est: 1, g: 100, day }] }; L.settle(q, 1); assert.equal(q.feeds[0].g, 90);
+});

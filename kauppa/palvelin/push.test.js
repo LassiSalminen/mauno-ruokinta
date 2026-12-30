@@ -12,5 +12,6 @@ test('push lähtee muille allekirjoitettuna, ja vanhentunut laitetunnus unohtuu'
 test('ilmoitus vain uusista ja perutuista, ei muokkauksista, hylätyistä eikä vanhoista', () => {
   const now = 1e12, f = (t = now) => JSON.stringify({ t, slot: 0, day: 'd', g: 1 }), ok = { meta: { changes: 1 } }, no = { meta: { changes: 0 } }, x = (key, json) => ({ key, json });
   const e = events([x('f:1', f()), x('f:2', f()), x('f:3', null), x('f:4', f()), x('f:5', f(now - 9e7)), x('dog', '{}')], [ok, ok, ok, no, ok, ok], [x('f:2', f()), x('f:3', f())], now); assert.deepEqual(e.map(v => v.type), ['feed', 'undo']);
+  assert.equal(events([x('f:9', JSON.stringify({ t: now, slot: null, day: 'd', g: 50, cups: 0.5 }))], [ok], [], now)[0].cups, '0.5'); assert.equal('cups' in e[0], false);
   const m = events([x('kissa1/f:1', f()), x('kissa1/dog', '{}'), x('f:1', f())], [ok, ok, ok], [], now); assert.deepEqual(m.map(v => v.pet), ['kissa1', '0']);
 });

@@ -41,7 +41,7 @@ final class FamilyNews {
             JSONObject pet = null;
             for (int i = 0; i < pets.length(); i++) if (pid.equals(pets.getJSONObject(i).optString("id", "0"))) pet = pets.getJSONObject(i);
             if (pet == null) return;
-            String what = "lisäannoksen " + d.get("g") + " g";
+            String what = "lisäannoksen " + (d.get("cups") == null ? d.get("g") + " g" : "(kuppeja: " + d.get("cups").replace('.', ',') + ")");
             if (slot >= 0) {
                 if (slot >= pet.getJSONArray("meals").length()) return;
                 JSONObject meal = pet.getJSONArray("meals").getJSONObject(slot);

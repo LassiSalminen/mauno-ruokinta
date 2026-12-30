@@ -31,7 +31,7 @@ export function events(push, results, before, now) {
     if (!part.startsWith('f:') || !results[i].meta.changes) return;
     const was = old.get(x.key) ?? null, f = JSON.parse(x.json ?? was ?? 'null');
     if (!f || !(Math.abs(now - f.t) < 2 * 36e5) || (was !== null) === (x.json !== null)) return;
-    out.push({ type: x.json === null ? 'undo' : 'feed', pet: pet || '0', day: String(f.day), slot: String(f.slot ?? -1), at: String(f.t), g: String(f.g) });
+    out.push({ type: x.json === null ? 'undo' : 'feed', pet: pet || '0', day: String(f.day), slot: String(f.slot ?? -1), at: String(f.t), g: String(f.g), ...(f.cups && { cups: String(f.cups) }) });
   });
   return out.slice(0, 5);
 }

@@ -22,8 +22,9 @@ Paina ateriaa, kun olet antanut ruoan. Siinä kaikki.
 • Muistutukset lääkkeistä, madotuksesta, rokotuksista ja kynsistä.
 • Muistutus ruoka-aikoina. Kirjaa ateria suoraan muistutuksen Annettu-napista. Jo annetusta ateriasta ei muistuteta.
 • Valitse ruoka listalta tai skannaa pussin viivakoodi. Ravintoarvoja ei tarvitse tietää.
+• Mittakupilla tai grammoina: esimerkiksi kuppi aamulla ja kuppi illalla. Mitään ei tarvitse punnita.
 • Arvio sopivasta ruokamäärästä lajin, painon ja ruoan energian mukaan.
-• Näet, montako päivää ruoka vielä riittää, ja saat varoituksen ennen kuin se loppuu.
+• Halutessasi näet, montako päivää ruoka vielä riittää, ja saat varoituksen ennen kuin se loppuu.
 • Raakaruokkijalle illan muistutus ottaa huomisen ruoka sulamaan.
 • Kuiva-, märkä- ja raakaruoalle, 1–4 ateriaa päivässä.
 • Ei mainoksia. Yksin käytettynä tiedot pysyvät puhelimessasi.

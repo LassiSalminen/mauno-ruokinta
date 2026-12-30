@@ -55,6 +55,22 @@
   /** Viivakoodi voi tulla etunollalla tai ilman (UPC ja EAN). */
   const byEan = (rows, code) => { const c = String(code).replace(/^0+/, ''); return /^\d{7,14}$/.test(c) ? rows.find(r => r[0] && r[0].replace(/^0+/, '') === c) || null : null; };
   const dayG = s => s.meals.reduce((a, m) => a + m.g, 0);
+  /* Mittakuppi: aterialla voi olla `cups`. Kun kupin painoa (`food.cup`) ei tiedetä, grammat ovat arvio (`est`) eikä niitä näytetä. */
+  const CUPS = [0.25, 0.5, 0.75, 1, 1.5, 2, 2.5, 3, 3.5, 4, 5, 6, 7, 8, 9, 10], CUP_G = 100;
+  const isCup = s => s.meals.some(m => m.cups), isEst = s => isCup(s) && !s.food.cup, cupsG = (food, n) => Math.max(1, Math.round(n * (food.cup || CUP_G)));
+  const cupsDay = s => s.meals.reduce((a, m) => a + (m.cups || 0), 0);
+  const cupTxt = n => { const w = Math.floor(n), f = { 0.25: '¼', 0.5: '½', 0.75: '¾' }[n - w]; return `${n === w ? w : f ? `${w || ''}${f}` : String(Math.round(n * 100) / 100).replace('.', ',')} ${n === 1 ? 'kuppi' : 'kuppia'}`; };
+  /** Kirjattava määrä: kuppeina tai grammoina. */
+  const cupPortion = (s, n) => ({ g: cupsG(s.food, n), cups: n, ...(!s.food.cup && { est: 1 }) });
+  const portion = (s, i, day) => s.meals[i].cups ? cupPortion(s, s.meals[i].cups) : { g: mealG(s.meals[i], day) };
+  /** Päivän kupit. Grammoina kirjattu ateria lasketaan aterian tavalliseksi kuppimääräksi, jos kupin painoa ei tiedetä. */
+  const givenCups = (s, day) => feedsOf(s, day).reduce((a, f) => a + (f.cups ?? (s.food.cup ? f.g / s.food.cup : s.meals[f.slot]?.cups || 0)), 0);
+  /** Laskee kuppien grammat ja korjaa arvioidut kirjaukset, kun kupin paino selviää. `was` = kuppeja päivässä ennen muutosta. */
+  function settle(p, was = 0) {
+    if (isCup(p)) p.meals = p.meals.map(m => ({ ...m, g: cupsG(p.food, m.cups) }));
+    const per = isCup(p) ? p.food.cup : was && dayG(p) / was; if (!per) return p;
+    p.feeds = p.feeds.map(f => { if (!f.est) return f; const { est, ...x } = f; return { ...x, g: Math.max(1, Math.round(f.cups * per)) }; }); return p;
+  }
   const mealName = (s, i) => (MEAL_NAMES[s.meals.length] || [])[i] || 'Ruoka';
   const feedsOf = (s, day) => s.feeds.filter(f => f.day === day);
   const givenG = (s, day) => feedsOf(s, day).reduce((a, f) => a + f.g, 0);
@@ -64,8 +80,8 @@
   const mealG = (m, day) => m.now?.d === day ? m.now.g : m.g;
   /** Kun annokset muuttuvat kesken päivän, jo annettu vähennetään ja loput jaetaan jäljellä oleville aterioille. */
   function rebalance(s, meals, day) {
-    const clean = meals.map(({ now, ...m }) => m), given = feedsOf(s, day).filter(f => f.slot != null).reduce((a, f) => a + f.g, 0);
-    if (!given) return clean;
+    const clean = meals.map(({ now, ...m }) => m), today = feedsOf(s, day).filter(f => f.slot != null), given = today.reduce((a, f) => a + f.g, 0);
+    if (!given || clean.some(m => m.cups) || today.some(f => f.est)) return clean;
     const open = clean.map((_, i) => i).filter(i => !doneFeed(s, day, i)), sum = open.reduce((a, i) => a + clean[i].g, 0);
     let left = Math.max(0, clean.reduce((a, m) => a + m.g, 0) - given);
     const total = left; open.forEach((i, k) => { const g = k === open.length - 1 ? left : Math.min(left, Math.round(total * clean[i].g / sum)); left -= g; clean[i].now = { d: day, g }; });
@@ -76,7 +92,7 @@
 
   /** Ruokaa jäljellä: {g, days, end, low} tai null, jos määrää ei ole kerrottu. `c` = kirjaushetki. */
   function stock(s, now, pets = [s]) {
-    const o = bagOwner(s, pets), all = eaters(s, pets), S0 = o.stock; if (!S0) return null;
+    const o = bagOwner(s, pets), all = eaters(s, pets), S0 = o.stock; if (!S0 || all.some(isEst)) return null;
     const sum = f => all.reduce((a, p) => a + f(p), 0);
     const g = Math.max(0, S0.g - sum(p => (p.used?.t === S0.t ? p.used.g : 0) + p.feeds.filter(f => f.c > S0.t).reduce((a, f) => a + f.g, 0)));
     const d = sum(dayG), days = d > 0 ? Math.floor(g / d) : null;
@@ -129,7 +145,7 @@
     const { day, slot } = extra || {}, m = s.meals[slot];
     if (!m || !/^\d{4}-\d\d-\d\d$/.test(day) || day > ymd(now) || doneFeed(s, day, slot)) return null;
     const [y, mo, d] = day.split('-').map(Number), [h, mm] = m.time.split(':').map(Number);
-    return { slot, g: mealG(m, day), day, t: day === ymd(now) ? now : new Date(y, mo - 1, d, h, mm).getTime() };
+    return { slot, ...portion(s, slot, day), day, t: day === ymd(now) ? now : new Date(y, mo - 1, d, h, mm).getTime() };
   }
   /** Kotinäytön widgetin tiedot: vain tämän päivän ateriat. `who` antaa kirjaajan nimen. */
   function widget(S, now, who = () => '') {
@@ -148,7 +164,7 @@
       for (let d = 0; d < 14; d++) {
         const day = ymd(at(now, d, 12, 0));
         s.meals.forEach((m, i) => { const g = mealG(m, day); if (doneFeed(s, day, i) || !g) return; const [h, mm] = m.time.split(':').map(Number);
-          add(out, at(now, d, h, mm), i, `${TYPES[s.food.type].ic} ${mealName(s, i)}: ${g} g`, { day, slot: i, pet: s.id }); });
+          add(out, at(now, d, h, mm), i, `${TYPES[s.food.type].ic} ${mealName(s, i)}: ${m.cups ? cupTxt(m.cups) : `${g} g`}`, { day, slot: i, pet: s.id }); });
         if (s.food.type === 'raaka' && s.thaw) add(out, at(now, d, THAW_HOUR, 0), 5, `🧊 Ota huomisen ruoka sulamaan: ${dayG(s)} g`);
       }
       for (const c of s.care || []) if (c.next) {
@@ -163,6 +179,6 @@
     return out.sort(by).slice(0, MAX_NOTIF - few.length).concat(few).sort(by);
   }
 
-  const api = { CARE, EVERY, careNext, careName, careDone, careToday, careId, newPet, migrate, sortPets, bagOwner, eaters, foodFrom, findFoods, byEan, removePet, isCat, maxKg, list, DAY, MEAL_TIMES, MEAL_NAMES, TYPES, ymd, at, num, kcal100, suggestDayG, splitDay, dayG, mealName, feedsOf, mealG, rebalance, firstDay, givenG, doneFeed, stock, prune, notifId, feedFromNotif, widget, notifications };
+  const api = { CUPS, isCup, isEst, cupsG, cupsDay, cupTxt, cupPortion, portion, givenCups, settle, CARE, EVERY, careNext, careName, careDone, careToday, careId, newPet, migrate, sortPets, bagOwner, eaters, foodFrom, findFoods, byEan, removePet, isCat, maxKg, list, DAY, MEAL_TIMES, MEAL_NAMES, TYPES, ymd, at, num, kcal100, suggestDayG, splitDay, dayG, mealName, feedsOf, mealG, rebalance, firstDay, givenG, doneFeed, stock, prune, notifId, feedFromNotif, widget, notifications };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Logic = api;
 })(typeof self !== 'undefined' ? self : this);
