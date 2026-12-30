@@ -141,3 +141,10 @@ test('märkäruoat: viivakoodi löytää kissan ja koiran märkäruoan', () => {
   assert.deepEqual(f('6438554009004'), ['PrimaCat', 'c', 'marka', 82]); assert.deepEqual(f('8410136051289'), ['Cesar', 'k', 'marka', 91]); assert.deepEqual(f('6430062465884'), ['Hau-Hau', 'k', 'marka', 76]);
   assert.ok(foods.filter(r => r[4] === 'marka' && r[3] === 'c').length >= 25); assert.ok(foods.filter(r => r[4] === 'marka').every(r => r[5] >= 40 && r[5] <= 200));
 });
+
+test('raakaruoat: koiralle ja kissalle, SMAAK mukana, ei kahta samaa', () => {
+  const foods = JSON.parse(require('node:fs').readFileSync(require('node:path').join(__dirname, '../www/ruoat.json'), 'utf8')), raw = foods.filter(r => r[4] === 'raaka');
+  assert.ok(raw.filter(r => r[3] === 'k').length >= 45); assert.ok(raw.filter(r => r[3] === 'c').length >= 9); assert.ok(raw.filter(r => r[1] === 'SMAAK').length >= 12);
+  assert.ok(raw.every(r => r[5] >= 100 && r[5] <= 260)); assert.equal(L.byEan(foods, '6430023296472')[2], 'DUO+ Cat, sika ja kana');
+  const own = foods.filter(r => !r[0]).map(r => r.slice(1, 4).join('|')); assert.equal(new Set(own).size, own.length);
+});

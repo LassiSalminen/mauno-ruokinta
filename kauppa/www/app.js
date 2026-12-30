@@ -560,7 +560,7 @@ function settings() {
     ${Widget ? `<section class="card"><h2>Kotinäyttö</h2><p class="note">${cap.getPlatform() === 'ios' ? 'Näet widgetistä suoraan, onko ruoka jo annettu. Paina kotinäyttöä tai lukitusnäyttöä pitkään, valitse muokkaus ja etsi Nomps.</p>' : 'Näet widgetistä suoraan, onko ruoka jo annettu.</p><button class="line" data-act="widget">Lisää widget</button>'}</section>` : ''}
     ${premCard()}
     <section class="card"><h2>Tietosi</h2><p class="note">${S.fam ? 'Tiedot ovat perheenne puhelimissa ja palvelimella EU:ssa. Kun viimeinen aikuinen poistuu perheestä, ne poistetaan palvelimelta.' : 'Lemmikkien tiedot ovat vain tässä puhelimessa.'}</p><div class="links">${docLinks()}</div><button class="line danger" id="wipe">Poista kaikki tiedot</button></section>
-    <p class="note" style="text-align:center">Nomps 0.17.0</p>`;
+    <p class="note" style="text-align:center">Nomps 0.18.0</p>`;
   app.innerHTML = `<header class="top">${BACK}<div><h1>Asetukset</h1></div></header>${pet}${p && many() ? '<button class="line danger" data-act="remove">Poista lemmikki</button>' : common()}`;
   if (p) {
     bind(settings, () => { $('ok').disabled = !readyAll(); $('miss').textContent = PARTS.map(missing).filter(Boolean).join(' '); });
