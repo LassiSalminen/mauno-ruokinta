@@ -336,10 +336,12 @@ async function scan() {
   D.ean = /^\d{8,14}$/.test(code) ? code : ''; toast(r ? `Tämä on ${r[3] === 'c' ? 'kissan' : 'koiran'} ruokaa: ${r[1]} ${r[2]}` : 'Tätä viivakoodia ei ole vielä listalla. Kirjoita ruoan nimi.'); app.querySelector('[name=q]')?.focus();
 }
 let redrawFood = () => {};
-function pickFood(r) { D.food = L.foodFrom(r); D.q = ''; D.ean = ''; suggest(); redrawFood(); }
-const foodName = () => D.food.name ? `<div class="row hit on"><span><b>${esc(D.food.name)}</b><small>${D.food.kcal100 ? `${nf(D.food.kcal100, 0)} kcal / 100 g` : 'Tiedot täydennetään myöhemmin. Siihen asti käytetään tyypillistä arvoa.'}</small></span><button type="button" class="line" id="foodX">Vaihda</button></div>`
+function pickFood(r) { D.food = L.foodFrom(r); delete D.dog.guide; D.q = ''; D.ean = ''; suggest(); redrawFood(); }
+const foodName = () => D.food.name ? `<div class="row hit on"><span><b>${esc(D.food.name)}</b><small>${D.food.kcal100 ? `${nf(D.food.kcal100, 0)} kcal / 100 g` : 'Täydennämme tiedot myöhemmin.'}</small></span><button type="button" class="line" id="foodX">Vaihda</button></div>`
   : `<label class="f">Mikä ruoka?<input name="q" value="${esc(D.q || '')}" autocomplete="off" maxlength="60" placeholder="Merkki tai nimi, esim. ${kissa() ? 'Whiskas' : 'Hau-Hau'}"></label><div id="hits" class="hits">${hitRows()}</div>${Scan ? '<button type="button" class="line" id="scan">📷 Skannaa viivakoodi</button>' : ''}`;
-const ownFood = () => `${foodName()}${chips('type', Object.entries(L.TYPES).map(([k, t]) => [k, `${t.ic}<br>${t.name}`]), D.food.type)}
+/** Kun ruokaa ei ole listalla, päivän määrä luetaan pussin ruokintataulukosta. */
+const guideForm = () => D.food.name && (D.food.ask || D.food.miss || L.guideG(D.dog)) ? `<div>${field(`Pussin ohje, kun paino on ${nf(D.dog.kg)} kg`, 'guide', L.guideG(D.dog) || '', 'g / päivä')}<p class="note" style="margin-top:8px">Katso ruokintataulukko pussin kyljestä. Jos siinä lukee esimerkiksi 150–180 g, kirjoita 165. Voit myös jättää tyhjäksi, niin laskemme arvion.</p></div>` : '';
+const ownFood = () => `${foodName()}${guideForm()}${chips('type', Object.entries(L.TYPES).map(([k, t]) => [k, `${t.ic}<br>${t.name}`]), D.food.type)}
   <details id="own" ${D.own ? 'open' : ''}><summary>Täytä tiedot itse</summary><div>${field('Energia pakkauksen kyljestä (vapaaehtoinen)', 'kcal', comma(D.food.kcal100 && (D.unit === 'kcalkg' ? D.food.kcal100 * 10 : D.food.kcal100)), '')}<div style="margin-top:8px">${chips('unit', [['kcal100', 'kcal / 100 g'], ['kcalkg', 'kcal / kg']], D.unit)}</div></div>
   <p class="note" id="kcalNote"></p>
   ${D.food.type === 'kuiva' ? `${field('1 dl ruokaa painaa (vapaaehtoinen)', 'dl', comma(D.food.dl), 'g')}<p class="note">Täytä, jos mittaat ruoan desilitroina.</p>` : ''}</details>`;
@@ -352,7 +354,7 @@ function setMode() {
   D.meals = D.meals.map((m, i) => ({ time: m.time, g: g ? g[i] : L.cupsG(D.food, m.cups) }));
 }
 const cupRows = () => `<p class="note">Käytä samaa kuppia joka kerta.</p>${D.meals.map((m, i) => `<div class="mrow cups"><b>${L.mealName(D, i)}</b><input type="time" name="time${i}" value="${m.time}" aria-label="${L.mealName(D, i)}: kellonaika" required><div class="step" role="group" aria-label="${L.mealName(D, i)}: kuppeja"><button type="button" class="line" data-step="-1" data-i="${i}" aria-label="Vähemmän">−</button><b id="cup${i}" role="status">${L.cupTxt(m.cups)}</b><button type="button" class="line" data-step="1" data-i="${i}" aria-label="Enemmän">＋</button></div></div>`).join('')}
-  <details id="cupMore" ${D.food.cup || D.cupOpen ? 'open' : ''}><summary>Kupin paino grammoina (vapaaehtoinen)</summary><div>${field('Yksi kupillinen painaa', 'cup', comma(D.food.cup), 'g')}</div><p class="note" id="cupNote"></p></details>`;
+  <details id="cupMore" ${D.food.cup || D.cupOpen || L.guideG(D.dog) ? 'open' : ''}><summary>Kupin paino grammoina (vapaaehtoinen)</summary><div>${field('Yksi kupillinen painaa', 'cup', comma(D.food.cup), 'g')}</div><p class="note" id="cupNote"></p></details>`;
 const mealForm = () => { setMode(); const cup = L.isCup(D); return `<div><p class="note" style="margin-bottom:6px">Montako kertaa päivässä?</p>${chips('n', [1, 2, 3, 4].map(n => [n, n]), D.meals.length)}</div>
   ${D.food.type === 'kuiva' ? `<div><p class="note" style="margin-bottom:6px">Miten mittaat ruoan?</p>${chips('mode', [['kuppi', 'Mittakupilla'], ['g', 'Grammoina']], cup ? 'kuppi' : 'g')}</div>` : ''}
   ${cup ? cupRows() : gramRows()}
@@ -365,19 +367,20 @@ const gramRows = () => `
 function suggest() { if (!D.auto) return; const g = L.suggestDayG(D.dog, D.food); const parts = g ? L.splitDay(g, D.meals.length) : null; D.meals.forEach((m, i) => { m.g = parts ? parts[i] : 0; }); }
 function notes() {
   if ($('kcalNote')) { const k = D.food.kcal100; $('kcalNote').textContent = !k ? `Jos jätät tyhjäksi, käytetään tyypillistä arvoa ${L.TYPES[D.food.type].kcal} kcal / 100 g.` : k < 20 || k > 900 ? 'Tarkista luku ja yksikkö. Arvo näyttää epätavalliselta.' : ''; }
-  if ($('cupNote')) { const g = L.suggestDayG(D.dog, D.food), c = D.food.cup; $('cupNote').textContent = `${!c ? 'Punnitse yksi kupillinen, niin näet grammat ja milloin ruoka loppuu.' : goodCup(c) ? `Yhteensä ${nf(L.cupsDay(D) * c, 0)} g päivässä.` : 'Tarkista paino: 5–1000 g.'}${g ? ` Painon mukaan laskettu arvio on ${g} g päivässä.` : ''}`; }
-  if ($('dayNote')) { const g = L.suggestDayG(D.dog, D.food); $('dayNote').textContent = g ? `Laskettu arvio on ${g} g painon ja ruoan energian mukaan. Seuraa painoa ja noudata eläinlääkärin ohjetta.` : 'Pennun tarve muuttuu nopeasti. Katso määrä ruokapakkauksen taulukosta.'; }
+  if ($('cupNote')) { const g = L.suggestDayG(D.dog, D.food), c = D.food.cup; $('cupNote').textContent = `${!c ? 'Punnitse yksi kupillinen, niin näet grammat ja milloin ruoka loppuu.' : goodCup(c) ? `Yhteensä ${nf(L.cupsDay(D) * c, 0)} g päivässä.` : 'Tarkista paino: 5–1000 g.'}${L.guideG(D.dog) ? ` Pussin ohje on ${g} g päivässä.` : g ? ` Painon mukaan laskettu arvio on ${g} g päivässä.` : ''}`; }
+  if ($('dayNote')) { const g = L.suggestDayG(D.dog, D.food); $('dayNote').textContent = L.guideG(D.dog) ? `Pussin ohje on ${g} g päivässä. Seuraa painoa ja noudata eläinlääkärin ohjetta.` : g ? `Laskettu arvio on ${g} g painon ja ruoan energian mukaan. Seuraa painoa ja noudata eläinlääkärin ohjetta.` : 'Pennun tarve muuttuu nopeasti. Katso määrä ruokapakkauksen taulukosta.'; }
 }
 function valid(part) {
   if (part === 'dog') return !!D.dog.name && D.dog.kg > 0 && D.dog.kg <= L.maxKg(D.dog);
-  if (part === 'food') return D.food.kcal100 == null || (D.food.kcal100 >= 20 && D.food.kcal100 <= 900);
+  const okG = !L.guideG(D.dog) || (D.dog.guide.g >= 5 && D.dog.guide.g <= 5000);
+  if (part === 'food') return okG && (D.food.kcal100 == null || (D.food.kcal100 >= 20 && D.food.kcal100 <= 900));
   return (!L.isCup(D) || D.food.cup == null || goodCup(D.food.cup)) && D.meals.every(m => (m.cups || (m.g > 0 && m.g <= 5000)) && /^\d\d:\d\d$/.test(m.time));
 }
 /** Mitä puuttuu, kun nappi on harmaana. */
 function missing(part) {
   if (valid(part)) return '';
   if (part === 'dog') return !D.dog.name && !(D.dog.kg > 0) ? `Kirjoita ${kissa() ? 'kissan' : 'koiran'} nimi ja paino.` : !D.dog.name ? `Kirjoita ${kissa() ? 'kissan' : 'koiran'} nimi.` : D.dog.kg > L.maxKg(D.dog) ? `Tarkista paino: enintään ${L.maxKg(D.dog)} kg.` : `Kirjoita ${kissa() ? 'kissan' : 'koiran'} paino kiloina.`;
-  if (part === 'food') return 'Tarkista ruoan energia, tai jätä se tyhjäksi.';
+  if (part === 'food') return L.guideG(D.dog) && !(D.dog.guide.g >= 5 && D.dog.guide.g <= 5000) ? 'Tarkista pussin ohje: 5–5000 g päivässä.' : 'Tarkista ruoan energia, tai jätä se tyhjäksi.';
   if (L.isCup(D)) return D.food.cup != null && !goodCup(D.food.cup) ? 'Tarkista kupin paino, tai jätä se tyhjäksi.' : 'Kirjoita aterioiden kellonajat.';
   return D.meals.some(m => m.g > 5000) ? 'Tarkista määrä: yhdellä aterialla enintään 5000 g.' : D.meals.some(m => !(m.g > 0)) ? `Kirjoita, montako grammaa ${kissa() ? 'kissa' : 'koira'} syö.` : 'Kirjoita aterioiden kellonajat.';
 }
@@ -388,6 +391,8 @@ function bind(redraw, checkBtn) {
   const set = {
     name: v => { D.dog.name = v.trim().slice(0, 30); }, kg: v => { D.dog.kg = L.num(v); suggest(); }, active: (_, e) => { D.dog.active = e.checked; suggest(); },
     kcal: v => { const x = L.num(v); D.food.kcal100 = x > 0 ? (D.unit === 'kcalkg' ? x / 10 : x) : null; suggest(); }, dl: v => { const x = L.num(v); D.food.dl = x > 0 ? x : null; },
+    guide: v => { const g = Math.round(L.num(v) || 0); if (g > 0) D.dog.guide = { g, kg: D.dog.kg }; else delete D.dog.guide; if (!D.id) { D.auto = true; D.mode = g > 0 ? 'g' : undefined; suggest(); return; }
+      const el = app.querySelector('[name=dayG]'); if (g > 0 && el) { el.value = g; set.dayG(g); } },
     cup: v => { const x = L.num(v); D.cupOpen = true; if (x > 0) D.food.cup = Math.round(x); else delete D.food.cup; },
     q: v => { D.q = v; $('hits').innerHTML = hitRows(); },
     dayG: v => { D.auto = false; const p = L.splitDay(Math.max(0, Math.round(L.num(v) || 0)), D.meals.length); D.meals.forEach((m, i) => { m.g = p[i]; const el = app.querySelector(`[name=g${i}]`); if (el) el.value = p[i] || ''; }); },
@@ -399,8 +404,8 @@ function bind(redraw, checkBtn) {
     if (['kg', 'active', 'kcal'].includes(n) && D.auto && app.querySelector('[name=dayG]')) { app.querySelector('[name=dayG]').value = L.dayG(D) || ''; D.meals.forEach((x, i) => { app.querySelector(`[name=g${i}]`).value = x.g || ''; }); }
     notes(); checkBtn(); };
   app.querySelectorAll('[data-chips]').forEach(box => box.onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; const v = b.dataset.v, k = box.dataset.chips;
-    if (k === 'kind' && v !== (kissa() ? 'kissa' : 'koira')) { D.dog.kind = v; delete D.dog.bag; }
-    if (k === 'bag') { const p = byId(v); if (p) { D.dog.bag = v; D.food = clone(p.food); } else delete D.dog.bag; }
+    if (k === 'kind' && v !== (kissa() ? 'kissa' : 'koira')) { D.dog.kind = v; delete D.dog.bag; delete D.dog.guide; }
+    if (k === 'bag') { const p = byId(v); delete D.dog.guide; if (p) { D.dog.bag = v; D.food = clone(p.food); } else delete D.dog.bag; }
     if (k === 'age') { D.dog.age = v; if (D.auto) setMeals(v === 'pentu' ? 3 : 2); }
     if (k === 'type' && v !== D.food.type) { const own = D.food.ask || D.food.miss; D.food = { ...D.food, type: v, kcal100: null, dl: null, ...(!own && { name: '' }) }; }
     if (k === 'unit') D.unit = v; if (k === 'mode') D.mode = v;
@@ -410,7 +415,7 @@ function bind(redraw, checkBtn) {
   app.querySelectorAll('[data-step]').forEach(b => b.onclick = () => { const i = +b.dataset.i, m = D.meals[i], k = L.CUPS.indexOf(m.cups) + Number(b.dataset.step); m.cups = L.CUPS[Math.min(L.CUPS.length - 1, Math.max(0, k))]; $(`cup${i}`).textContent = L.cupTxt(m.cups); notes(); checkBtn(); });
   if ($('own')) $('own').ontoggle = e => { if (D) D.own = e.target.open; };
   if ($('scan')) $('scan').onclick = scan;
-  if ($('foodX')) $('foodX').onclick = () => { D.food = { type: D.food.type, name: '', kcal100: null, dl: null }; suggest(); redraw(); app.querySelector('[name=q]')?.focus(); };
+  if ($('foodX')) $('foodX').onclick = () => { D.food = { type: D.food.type, name: '', kcal100: null, dl: null }; delete D.dog.guide; suggest(); redraw(); app.querySelector('[name=q]')?.focus(); };
   if ($('hits')) { loadFoods().then(() => { if (D && $('hits')) $('hits').innerHTML = hitRows(); });
     $('hits').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.brand) { D.q = b.dataset.brand; app.querySelector('[name=q]').value = D.q; $('hits').innerHTML = hitRows(); $('hits').querySelector('button')?.focus(); return; } if (b.dataset.food) return pickFood(foods[+b.dataset.food]); D.food = { ...D.food, name: D.q.trim().slice(0, 60), ask: 1, ...(D.ean && { ean: D.ean }) }; D.q = ''; D.ean = ''; redraw(); }; }
   notes(); checkBtn();
@@ -470,7 +475,7 @@ function settings() {
     ${famCard()}
     ${Widget ? `<section class="card"><h2>Kotinäyttö</h2><p class="note">${cap.getPlatform() === 'ios' ? 'Näet widgetistä suoraan, onko ruoka jo annettu. Paina kotinäyttöä tai lukitusnäyttöä pitkään, valitse muokkaus ja etsi Nomps.</p>' : 'Näet widgetistä suoraan, onko ruoka jo annettu.</p><button class="line" data-act="widget">Lisää widget</button>'}</section>` : ''}
     <section class="card"><h2>Tietosi</h2><p class="note">${S.fam ? 'Tiedot ovat perheenne puhelimissa ja palvelimella EU:ssa. Kun viimeinen aikuinen poistuu perheestä, ne poistetaan palvelimelta.' : 'Lemmikkien tiedot ovat vain tässä puhelimessa.'}</p>${PRIVACY}<button class="line danger" id="wipe">Poista kaikki tiedot</button></section>
-    <p class="note" style="text-align:center">Nomps 0.13.0</p>`;
+    <p class="note" style="text-align:center">Nomps 0.14.0</p>`;
   app.innerHTML = `<header class="top">${BACK}<div><h1>Asetukset</h1></div></header>${pet}${p && many() ? '<button class="line danger" data-act="remove">Poista lemmikki</button>' : common()}`;
   if (p) {
     bind(settings, () => { $('ok').disabled = !readyAll(); $('miss').textContent = PARTS.map(missing).filter(Boolean).join(' '); });

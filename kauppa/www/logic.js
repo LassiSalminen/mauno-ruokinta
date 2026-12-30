@@ -36,7 +36,10 @@
   const kcal100 = food => food.kcal100 || TYPES[food.type].kcal;
   /** Aikuisen energiantarpeen arvio (FEDIAF). Koira: kerroin × kg^0,75 (95 vähän, 110 kohtalaisesti liikkuva).
    *  Kissa: kerroin × kg^0,67 (75 leikattu tai sisäkissa, 100 aktiivinen). Pennuille kaava ei sovi, joten niille ei ehdoteta määrää. */
+  /** Pussin kyljen ruokintaohje, jonka käyttäjä luki lemmikkinsä painolle. Kun paino muuttuu, ohje pitää lukea uudestaan. */
+  const guideG = dog => dog.guide && dog.guide.kg === dog.kg ? dog.guide.g : null;
   function suggestDayG(dog, food) {
+    if (guideG(dog)) return guideG(dog);
     if (dog.age === 'pentu' || !(dog.kg > 0)) return null;
     const kcal = isCat(dog) ? (dog.active ? 100 : 75) * Math.pow(dog.kg, 0.67) : (dog.active ? 110 : 95) * Math.pow(dog.kg, 0.75);
     return Math.max(5, Math.round(kcal / kcal100(food) * 100 / 5) * 5);
@@ -179,6 +182,6 @@
     return out.sort(by).slice(0, MAX_NOTIF - few.length).concat(few).sort(by);
   }
 
-  const api = { CUPS, isCup, isEst, cupsG, cupsDay, cupTxt, cupPortion, portion, givenCups, settle, CARE, EVERY, careNext, careName, careDone, careToday, careId, newPet, migrate, sortPets, bagOwner, eaters, foodFrom, findFoods, byEan, removePet, isCat, maxKg, list, DAY, MEAL_TIMES, MEAL_NAMES, TYPES, ymd, at, num, kcal100, suggestDayG, splitDay, dayG, mealName, feedsOf, mealG, rebalance, firstDay, givenG, doneFeed, stock, prune, notifId, feedFromNotif, widget, notifications };
+  const api = { CUPS, isCup, isEst, cupsG, cupsDay, cupTxt, cupPortion, portion, givenCups, settle, CARE, EVERY, careNext, careName, careDone, careToday, careId, newPet, migrate, sortPets, bagOwner, eaters, foodFrom, findFoods, byEan, removePet, isCat, maxKg, list, DAY, MEAL_TIMES, MEAL_NAMES, TYPES, ymd, at, num, kcal100, guideG, suggestDayG, splitDay, dayG, mealName, feedsOf, mealG, rebalance, firstDay, givenG, doneFeed, stock, prune, notifId, feedFromNotif, widget, notifications };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Logic = api;
 })(typeof self !== 'undefined' ? self : this);

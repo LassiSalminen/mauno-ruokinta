@@ -117,3 +117,9 @@ test('mittakuppi: teksti, arvio, varasto ja muistutus', () => {
   // Paino ei selviä, mutta siirrytään grammoihin: arvio korvautuu oikealla annoksella
   const q = { ...L.newPet(), meals: [{ time: '08:00', g: 90 }], feeds: [{ slot: 0, cups: 1, est: 1, g: 100, day }] }; L.settle(q, 1); assert.equal(q.feeds[0].g, 90);
 });
+
+test('pussin ohje voittaa lasketun arvion, kunnes paino muuttuu; toimii myös pennulla', () => {
+  const food = { type: 'kuiva', kcal100: null }, dog = { kind: 'koira', kg: 12.5, age: 'aikuinen', active: false }; assert.notEqual(L.suggestDayG(dog, food), 180);
+  assert.equal(L.suggestDayG({ ...dog, guide: { g: 180, kg: 12.5 } }, food), 180); assert.equal(L.suggestDayG({ ...dog, kg: 14, guide: { g: 180, kg: 12.5 } }, food), L.suggestDayG({ ...dog, kg: 14 }, food));
+  assert.equal(L.suggestDayG({ ...dog, age: 'pentu', guide: { g: 220, kg: 12.5 } }, food), 220); assert.equal(L.suggestDayG({ ...dog, age: 'pentu' }, food), null);
+});
