@@ -107,7 +107,7 @@ final class FamilyNews {
         if (android.os.Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(c, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
         c.getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel(CHANNEL, "Perheen kirjaukset", NotificationManager.IMPORTANCE_DEFAULT));
         PendingIntent open = PendingIntent.getActivity(c, 1, new Intent(Intent.ACTION_MAIN, null, c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE);
-        NotificationManagerCompat.from(c).notify("perhe", id, new NotificationCompat.Builder(c, CHANNEL).setSmallIcon(R.drawable.ic_stat_tassu).setColor(0xFFF4C430)
+        NotificationManagerCompat.from(c).notify("perhe", id, new NotificationCompat.Builder(c, CHANNEL).setSmallIcon(R.drawable.ic_stat_tassu).setColor(0xFF3A332B)
             .setContentTitle(title).setContentText(text).setContentIntent(open).setAutoCancel(true).setVisibility(NotificationCompat.VISIBILITY_PUBLIC).build());
     }
 }

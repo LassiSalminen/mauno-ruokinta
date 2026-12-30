@@ -57,7 +57,7 @@ struct Provider: TimelineProvider {
 struct MealView: View {
     @Environment(\.widgetFamily) var family
     let e: MealEntry
-    private let yellow = Color(red: 0.957, green: 0.769, blue: 0.188), ink = Color(red: 0.090, green: 0.094, blue: 0.102)
+    private let brown = Color(red: 0.227, green: 0.200, blue: 0.169), ink = Color(red: 0.169, green: 0.149, blue: 0.125)
 
     var body: some View {
         switch family {
@@ -74,7 +74,7 @@ struct MealView: View {
                 if e.line != e.short { Text(e.short).font(.subheadline).foregroundColor(ink) }
                 Spacer(minLength: 0)
                 if family == .systemMedium, let next = e.next, let url = e.url {
-                    Link(destination: url) { Text("\(next) annettu").font(.headline).foregroundColor(ink).frame(maxWidth: .infinity, minHeight: 44).background(yellow).cornerRadius(12) }
+                    Link(destination: url) { Text("\(next) annettu").font(.headline).foregroundColor(.white).frame(maxWidth: .infinity, minHeight: 44).background(brown).cornerRadius(12) }
                 }
             }.lineLimit(2).minimumScaleFactor(0.8).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
@@ -83,7 +83,7 @@ struct MealView: View {
 
 private extension View {
     @ViewBuilder func widgetBackground() -> some View {
-        let bg = Color(red: 0.949, green: 0.953, blue: 0.937)
+        let bg = Color(red: 0.902, green: 0.878, blue: 0.839)
         if #available(iOS 17.0, *) { containerBackground(for: .widget) { bg } } else { padding().background(bg) }
     }
 }

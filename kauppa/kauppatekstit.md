@@ -38,7 +38,7 @@ Ruokamäärä on laskennallinen arvio terveelle aikuiselle koiralle tai kissalle
 - **App Store** vaatii omat koot, tehdään kun Applen tili on olemassa.
 
 ## Lomakkeiden vastaukset, Google Play
-Vastaukset kuvaavat versiota 0.19.0, jossa ostaminen ei ole käytössä. Tarkista ne uudelleen, kun Premium avataan.
+Vastaukset kuvaavat versiota 0.20.0, jossa ostaminen ei ole käytössä. Tarkista ne uudelleen, kun Premium avataan.
 
 - **Sovelluksen käyttöoikeus:** kaikki toiminnot ovat käytettävissä ilman kirjautumista.
 - **Mainokset:** ei.
