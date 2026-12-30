@@ -507,7 +507,7 @@ function wizard() {
   const add = S.ready && S.pets.length > 0;
   const W = [[add ? 'Kuka tuli lisää?' : 'Kuka syö?', dogForm], ['Mitä ruokaa?', foodForm], [`Paljonko ${esc(D.dog.name)} syö?`, mealForm]], [title, form] = W[step];
   app.innerHTML = `<div class="steps" role="img" aria-label="Vaihe ${step + 1} / 3">${W.map((_, i) => `<i class="${i <= step ? 'on' : ''}"></i>`).join('')}</div><h1>${title}</h1>${step || S.ready ? '' : '<p class="note">Nomps muistuttaa ruoasta ja näyttää koko perheelle, onko lemmikki jo syönyt.</p>'}${form()}${step || S.ready ? '' : '<button class="line" id="joinBtn">Sain kutsun perheeltä</button><button class="link bare" data-go="kayttoehdot">Käyttämällä Nompsia hyväksyt käyttöehdot</button>'}
-    <p class="miss" id="miss" role="status"></p><div class="nav">${step ? '<button class="line" id="prev">Takaisin</button>' : add ? '<button class="line" id="cancelAdd">Peruuta</button>' : ''}<button class="pri" id="next">${step === 2 ? 'Valmis' : 'Jatka'}</button></div>${step || S.ready ? '' : '<p class="by"><b>Nomps</b> by <b>Concentric</b></p>'}`;
+    <p class="miss" id="miss" role="status"></p><div class="nav">${step ? '<button class="line" id="prev">Takaisin</button>' : add ? '<button class="line" id="cancelAdd">Peruuta</button>' : ''}<button class="pri" id="next">${step === 2 ? 'Valmis' : 'Jatka'}</button></div>${step || S.ready ? '' : '<p class="by"><span>by <img src="concentric.svg" alt="Concentric" width="156" height="26"></span></p>'}`;
   bind(wizard, () => { $('next').disabled = !valid(PARTS[step]); $('miss').textContent = missing(PARTS[step]); });
   if ($('joinBtn')) $('joinBtn').onclick = () => join();
   if ($('cancelAdd')) $('cancelAdd').onclick = leaveAdd;
@@ -560,7 +560,7 @@ function settings() {
     ${Widget ? `<section class="card"><h2>Kotinäyttö</h2><p class="note">${cap.getPlatform() === 'ios' ? 'Näet widgetistä suoraan, onko ruoka jo annettu. Paina kotinäyttöä tai lukitusnäyttöä pitkään, valitse muokkaus ja etsi Nomps.</p>' : 'Näet widgetistä suoraan, onko ruoka jo annettu.</p><button class="line" data-act="widget">Lisää widget</button>'}</section>` : ''}
     ${premCard()}
     <section class="card"><h2>Tietosi</h2><p class="note">${S.fam ? 'Tiedot ovat perheenne puhelimissa ja palvelimella EU:ssa. Kun viimeinen aikuinen poistuu perheestä, ne poistetaan palvelimelta.' : 'Lemmikkien tiedot ovat vain tässä puhelimessa.'}</p><div class="links">${docLinks()}</div><button class="line danger" id="wipe">Poista kaikki tiedot</button></section>
-    <p class="by"><b>Nomps</b> by <b>Concentric</b><br>Versio 0.20.0</p>`;
+    <p class="by">Nomps 0.21.0<br><span>by <img src="concentric.svg" alt="Concentric" width="156" height="26"></span></p>`;
   app.innerHTML = `<header class="top">${BACK}<div><h1>Asetukset</h1></div></header>${pet}${p && many() ? '<button class="line danger" data-act="remove">Poista lemmikki</button>' : common()}`;
   if (p) {
     bind(settings, () => { $('ok').disabled = !readyAll(); $('miss').textContent = PARTS.map(missing).filter(Boolean).join(' '); });

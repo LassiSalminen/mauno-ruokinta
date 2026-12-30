@@ -63,5 +63,5 @@ input::-webkit-calendar-picker-indicator{display:none}
 .hits{display:grid;gap:8px}.hits:empty{display:none}.hit{text-align:left;background:var(--card);border:2px solid var(--line);min-height:56px;padding:8px 14px;border-radius:14px}.hit b{display:block;font-weight:760}.hit small{display:block;color:var(--muted);font-size:.92rem;font-weight:450}.hit.none{border-style:dashed}.hit.on{border-color:var(--ink)}
 details{display:flex;flex-direction:column}summary{min-height:44px;padding:10px 0;font-weight:700;color:var(--ink);cursor:pointer}details>*+*{margin-top:12px}summary+*{margin-top:0!important}
 @media (max-width:350px){.cmp{font-size:.82rem}.cmp th,.cmp td{padding:9px 2px}.mrow{grid-template-columns:1fr 1fr}.mrow b{grid-column:1/-1}}
-.by{color:var(--muted);font-size:.92rem;text-align:center}.by b{color:var(--text);font-weight:760;font-stretch:112%;letter-spacing:-.02em}
+.by{color:var(--muted);font-size:.92rem;text-align:center}.by span{display:inline-flex;align-items:center;gap:8px;margin-top:4px}
 .chip{font-stretch:86%}.mrow b,.meals .t{font-stretch:92%}.mrow .unit input{padding-left:10px;padding-right:26px}
