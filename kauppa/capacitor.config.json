@@ -2,11 +2,11 @@
   "appId": "com.maunoapp.koira",
   "appName": "Nomps",
   "webDir": "www",
-  "backgroundColor": "#eff6ec",
+  "backgroundColor": "#f2f3ef",
   "plugins": {
     "LocalNotifications": {
       "smallIcon": "ic_stat_tassu",
-      "iconColor": "#4b8431"
+      "iconColor": "#f4c430"
     },
     "SystemBars": {
       "insetsHandling": "native",

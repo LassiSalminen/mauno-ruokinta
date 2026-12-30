@@ -57,7 +57,7 @@ struct Provider: TimelineProvider {
 struct MealView: View {
     @Environment(\.widgetFamily) var family
     let e: MealEntry
-    private let green = Color(red: 0.294, green: 0.518, blue: 0.192), ink = Color(red: 0.122, green: 0.184, blue: 0.094)
+    private let yellow = Color(red: 0.957, green: 0.769, blue: 0.188), ink = Color(red: 0.090, green: 0.094, blue: 0.102)
 
     var body: some View {
         switch family {
@@ -70,11 +70,11 @@ struct MealView: View {
         default:
             VStack(alignment: .leading, spacing: 4) {
                 Text("\(e.icon) \(e.dog)").font(.headline).foregroundColor(ink)
-                Text(e.line).font(.subheadline).foregroundColor(green)
+                Text(e.line).font(.subheadline).foregroundColor(ink)
                 if e.line != e.short { Text(e.short).font(.subheadline).foregroundColor(ink) }
                 Spacer(minLength: 0)
                 if family == .systemMedium, let next = e.next, let url = e.url {
-                    Link(destination: url) { Text("\(next) annettu").font(.headline).foregroundColor(.white).frame(maxWidth: .infinity, minHeight: 44).background(green).cornerRadius(12) }
+                    Link(destination: url) { Text("\(next) annettu").font(.headline).foregroundColor(ink).frame(maxWidth: .infinity, minHeight: 44).background(yellow).cornerRadius(12) }
                 }
             }.lineLimit(2).minimumScaleFactor(0.8).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
@@ -83,7 +83,7 @@ struct MealView: View {
 
 private extension View {
     @ViewBuilder func widgetBackground() -> some View {
-        let bg = Color(red: 0.937, green: 0.965, blue: 0.925)
+        let bg = Color(red: 0.949, green: 0.953, blue: 0.937)
         if #available(iOS 17.0, *) { containerBackground(for: .widget) { bg } } else { padding().background(bg) }
     }
 }

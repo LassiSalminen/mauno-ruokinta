@@ -29,6 +29,8 @@ Paina ateriaa, kun olet antanut ruoan. Siinä kaikki.
 • Kuiva-, märkä- ja raakaruoalle, 1–4 ateriaa päivässä.
 • Ei muiden mainoksia. Yksin käytettynä tiedot pysyvät puhelimessasi.
 
+Nomps on Concentricin sovellus.
+
 Ruokamäärä on laskennallinen arvio terveelle aikuiselle koiralle tai kissalle. Pennulle, tiineelle tai sairaalle eläimelle määrä katsotaan ruokapakkauksesta tai kysytään eläinlääkäriltä.
 
 ## Kuvat (kansio `kauppakuvat/`, tehdään komennolla `node scripts/kauppakuvat.mjs`)
@@ -36,7 +38,7 @@ Ruokamäärä on laskennallinen arvio terveelle aikuiselle koiralle tai kissalle
 - **App Store** vaatii omat koot, tehdään kun Applen tili on olemassa.
 
 ## Lomakkeiden vastaukset, Google Play
-Vastaukset kuvaavat versiota 0.18.0, jossa ostaminen ei ole käytössä. Tarkista ne uudelleen, kun Premium avataan.
+Vastaukset kuvaavat versiota 0.19.0, jossa ostaminen ei ole käytössä. Tarkista ne uudelleen, kun Premium avataan.
 
 - **Sovelluksen käyttöoikeus:** kaikki toiminnot ovat käytettävissä ilman kirjautumista.
 - **Mainokset:** ei.

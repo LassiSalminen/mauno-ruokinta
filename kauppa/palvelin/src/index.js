@@ -87,7 +87,7 @@ const isJson = s => { try { JSON.parse(s); return true; } catch { return false; 
 const wipe = (db, f) => ['items', 'invites', 'members'].map(t => db.prepare(`DELETE FROM ${t} WHERE family = ?`).bind(f)).concat(db.prepare('DELETE FROM families WHERE id = ?').bind(f));
 
 const page = (title, body, script = '') => new Response(`<!DOCTYPE html><html lang="fi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${title}</title>
-<style>body{font:18px/1.6 system-ui,sans-serif;max-width:560px;margin:0 auto;padding:40px 20px;color:#1f2f18;background:#eff6ec}h1{line-height:1.2}a.b{display:block;text-align:center;background:#4b8431;color:#fff;text-decoration:none;font-weight:800;border-radius:16px;padding:16px;margin:24px 0}</style></head><body>${body}${script}</body></html>`,
+<style>body{font:18px/1.6 system-ui,sans-serif;max-width:560px;margin:0 auto;padding:40px 20px;color:#17181a;background:#f2f3ef}h1{line-height:1.2}a.b{display:block;text-align:center;background:#f4c430;color:#17181a;text-decoration:none;font-weight:800;border-radius:14px;padding:16px;margin:24px 0}</style></head><body>${body}<p style="color:#595d61;font-size:15px;margin-top:40px"><b>Nomps</b> by <b>Concentric</b></p>${script}</body></html>`,
   { headers: { 'content-type': 'text/html; charset=utf-8', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY' } });
 
 export default {
