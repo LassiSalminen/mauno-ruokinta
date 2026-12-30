@@ -49,3 +49,5 @@ label.f{display:block;color:var(--muted);font-size:.95rem}label.f input,label.f 
 [hidden]{display:none!important}
 @media (max-width:350px){.mrow{grid-template-columns:1fr 1fr}.mrow b{grid-column:1/-1}}
 input::-webkit-calendar-picker-indicator{display:none}
+.hits{display:grid;gap:8px}.hits:empty{display:none}.hit{text-align:left;background:#fff;border:2px solid var(--line);min-height:56px;padding:8px 14px;border-radius:14px}.hit b{display:block;font-weight:900}.hit small{display:block;color:var(--muted);font-size:.92rem;font-weight:600}.hit.none{border-style:dashed}.hit.on{border-color:var(--pri)}
+details{display:flex;flex-direction:column}summary{min-height:44px;padding:10px 0;font-weight:800;color:var(--pri-d);cursor:pointer}details>*+*{margin-top:12px}summary+*{margin-top:0!important}

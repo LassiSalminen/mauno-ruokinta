@@ -19,6 +19,7 @@ Paina ateriaa, kun olet antanut ruoan. Siinä kaikki.
 • Perhe mukaan linkillä: kaikki näkevät, onko ruoka annettu ja kuka sen antoi. Ei tilejä.
 • Kaksi ei voi kirjata samaa ateriaa kahdesti.
 • Muistutus ruoka-aikoina. Kirjaa ateria suoraan muistutuksen Annettu-napista. Jo annetusta ateriasta ei muistuteta.
+• Valitse ruoka listalta tai skannaa pussin viivakoodi. Ravintoarvoja ei tarvitse tietää.
 • Arvio sopivasta ruokamäärästä lajin, painon ja ruoan energian mukaan.
 • Näet, montako päivää ruoka vielä riittää, ja saat varoituksen ennen kuin se loppuu.
 • Raakaruokkijalle illan muistutus ottaa huomisen ruoka sulamaan.
@@ -28,7 +29,7 @@ Paina ateriaa, kun olet antanut ruoan. Siinä kaikki.
 Ruokamäärä on laskennallinen arvio terveelle aikuiselle koiralle tai kissalle. Pennulle, tiineelle tai sairaalle eläimelle määrä katsotaan ruokapakkauksesta tai kysytään eläinlääkäriltä.
 
 ## Lomakkeiden vastaukset
-- **Play, tietoturva:** kerää, jos käyttäjä ottaa perhejaon käyttöön: nimi (vapaaehtoinen), muu käyttäjän luoma sisältö (lemmikit ja ruokinnat). Tarkoitus: sovelluksen toiminnot. Salattu siirrossa, poisto mahdollinen. Ei jaeta kolmansille (Cloudflare on käsittelijä). Ei tilejä, ei mainoksia.
+- **Play, tietoturva:** kerää, jos käyttäjä ottaa perhejaon käyttöön: nimi (vapaaehtoinen), muu käyttäjän luoma sisältö (lemmikit, ruokinnat ja puuttuvaksi ilmoitetut ruoat). Tarkoitus: sovelluksen toiminnot. Salattu siirrossa, poisto mahdollinen. Ei jaeta kolmansille (Cloudflare on käsittelijä). Ei tilejä, ei mainoksia.
 - **App Store, tietosuoja:** Data Linked to You: Name, Other User Content, tarkoitus App Functionality. Ei seurantaa.
 - **Kohdeyleisö:** 18+ (ei suunnattu lapsille). **Ikäraja:** kaikille sopiva sisältö.
 - **Tietosuojaseloste:** https://mauno.tahto.supply/tietosuoja (julkaistaan palvelimen mukana).

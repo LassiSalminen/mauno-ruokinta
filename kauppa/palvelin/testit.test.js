@@ -33,3 +33,12 @@ test('usea lemmikki: omat avaimet, poistettu lemmikki ei palaa vanhalla versioll
   r = await call('sync', { since: r.rev, push: [x('kissa1/dog', { name: 'K' }, v), x('kissa1/f:2026-11-16:0', { g: 3 }, v)] }, a.token); assert.deepEqual(r.items.map(i => [i.key, i.json]).sort(), [['kissa1/dog', null], ['kissa1/f:2026-11-16:0', '{"g":3}']]);
   for (const key of ['K/dog', 'a/b/dog', '../dog', 'kissa1/paha']) assert.equal((await call('sync', { push: [x(key, 1)] }, a.token)).s, 400); await call('poistu', {}, a.token);
 });
+
+test('ruokalista: puuttuva ilmoitetaan, täydennetään salasanalla ja tulee listalle', async () => {
+  const name = `Testi <i>${Date.now()}`, a = await call('puuttuu', { name, kind: 'c', ean: '6417679047719' }), b = await call('puuttuu', { name: name.toUpperCase(), kind: 'c' }); assert.equal(a.s, 200); assert.equal(a.id, b.id); assert.equal((await call('puuttuu', { name: ' ' })).s, 400);
+  const auth = { authorization: `Basic ${btoa('lassi:testisalasana')}` }, get = h => fetch(`${U}/yllapito`, { headers: h }), post = (f, h = {}) => fetch(`${U}/yllapito`, { method: 'POST', redirect: 'manual', headers: { ...auth, origin: U, ...h }, body: new URLSearchParams(f) });
+  assert.equal((await get({})).status, 401); assert.equal((await get({ authorization: `Basic ${btoa('lassi:väärä'.replace('ä', 'a').replace('ä', 'a'))}` })).status, 401); assert.equal((await get({ authorization: 'Basic %%' })).status, 401);
+  const html = await (await get(auth)).text(); assert.ok(html.includes('Testi &lt;i&gt;') && !html.includes('Testi <i>') && html.includes('kysytty 2 kertaa'));
+  const f = { act: 'add', alias: a.id, brand: 'Testi', name, kind: 'c', type: 'marka', kcal: '81,4' }; assert.equal((await post(f, { origin: 'https://paha.example' })).status, 403); assert.equal((await post({ ...f, kcal: '3800' })).status, 400); assert.equal((await post(f)).status, 303);
+  const l = await (await fetch(`${U}/ruoat`)).json(), row = l.find(r => r[7] === a.id); assert.deepEqual(row.slice(1, 6), ['Testi', name, 'c', 'marka', 81]); assert.ok(l.length > 30); assert.ok(!(await (await get(auth)).text()).includes(`value="${a.id}"`));
+});

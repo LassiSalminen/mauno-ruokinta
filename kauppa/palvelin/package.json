@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler d1 migrations apply mauno-db --local && wrangler dev --port 8797",
+    "dev": "wrangler d1 migrations apply mauno-db --local && wrangler dev --port 8797 --var YLLAPITO:testisalasana",
     "test": "node --test --test-force-exit push.test.js testit.test.js",
     "julkaise": "node julkaise.mjs"
   },

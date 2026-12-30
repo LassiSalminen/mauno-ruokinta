@@ -93,3 +93,10 @@ test('pakkauksen omistajan poisto siirtää varaston, eikä määrä muutu', () 
   const S = L.removePet(all(a, b, c), '0', NOW), [x, y] = S.pets; assert.equal(S.pets.length, 2); assert.equal(x.dog.bag, undefined); assert.equal(y.dog.bag, x.id); assert.equal(L.stock(y, NOW, S.pets).g, 3000); assert.equal(x.warnDays, 10);
   const T = L.removePet(all(a, b, c), c.id, NOW); assert.equal(L.stock(T.pets[1], NOW, T.pets).g, 3000);
 });
+
+test('ruokalista on ehjä, ja haku ja viivakoodi löytävät oikean', () => {
+  const R = require('../www/ruoat.json'), dog = {}, cat = { kind: 'kissa' }; for (const r of R) { assert.ok(/^(\d{8,14})?$/.test(r[0]) && r[1] && r[2] && 'kc'.includes(r[3]) && L.TYPES[r[4]] && r[5] >= 60 && r[5] <= 450, r.join()); if (r[0].length === 13) assert.equal([...r[0]].reduce((a, d, i) => a + d * (i % 2 ? 3 : 1), 0) % 10, 0, r[0]); }
+  assert.equal(new Set(R.map(r => r[0]).filter(Boolean)).size, R.filter(r => r[0]).length);
+  assert.equal(L.findFoods(R, 'jahti vahti energia', dog)[0][5], 414); assert.equal(L.findFoods(R, 'HILLS medium', dog)[0][5], 372); assert.equal(L.findFoods(R, 'purina', dog).length, 0); assert.equal(L.findFoods(R, 'bilanx sterilized', cat).length, 1); assert.deepEqual(L.findFoods(R, '  ', dog), []);
+  assert.equal(L.byEan(R, '6417679047719')[2], 'Energia'); assert.equal(L.byEan(R, '1234567890123'), null); assert.equal(L.byEan(R, ''), null);
+});

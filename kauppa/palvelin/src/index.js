@@ -2,6 +2,7 @@
    Perheen tiedot ovat avain–arvo-pareja, joilla on versionumero. Muutos hyväksytään vain, jos lähettäjä on nähnyt
    nykyisen version. Avaimen alussa voi olla lemmikin tunnus (<id>/dog). Aterian avain on f:<päivä>:<ateria>, joten kaksi puhelinta ei voi kirjata samaa ateriaa kahdesti. */
 import { notify, events } from './push.js';
+import { list, missing, admin } from './ruoat.js';
 import tietosuoja from '../../tietosuoja.html';
 const DAY = 864e5, INVITE_MS = 7 * DAY, KEEP_FEEDS = 400 * DAY, KEEP_FAMILY = 730 * DAY;
 const KEY = /^(?:[a-z0-9]{4,12}\/)?(dog|food|meals|stock|warn|f:[\w:-]{1,40})$/, MAX_BODY = 256 * 1024, MAX_ITEMS = 500, MAX_JSON = 2000, MAX_MEMBERS = 20;
@@ -39,6 +40,8 @@ const API = {
     const m = await addMember(db, inv.family, name); await m.stmt.run();
     return json({ token: m.token, me: m.id });
   },
+  /** Ruokaa ei löytynyt listalta. */
+  async puuttuu(db, b) { const id = await missing(db, b); return id ? json({ id }) : fail(400, 'nimi'); },
   async kutsu(db, b, me) {
     const code = rnd(16);
     await db.prepare('INSERT INTO invites (code, family, expires) VALUES (?, ?, ?)').bind(await sha(code), me.family, Date.now() + INVITE_MS).run();
@@ -82,7 +85,12 @@ export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url), inv = /^\/k\/([\w-]{16,64})$/.exec(url.pathname);
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
+    if (url.pathname === '/yllapito' && (req.method === 'GET' || req.method === 'POST')) {
+      if (env.RAJA && !(await env.RAJA.limit({ key: `y:${req.headers.get('cf-connecting-ip')}` })).success) return fail(429, 'hitaammin');
+      return admin(req, env);
+    }
     if (req.method === 'GET') {
+      if (url.pathname === '/ruoat') return Response.json(await list(env.DB), { headers: { ...CORS, 'cache-control': 'public, max-age=3600' } });
       if (inv) return page('Kutsu perheeseen – Mauno', `<h1>Sinut on kutsuttu perheeseen 🐾</h1><p>Näet Mauno-sovelluksesta, onko ruoka jo annettu ja kuka sen antoi.</p><a class="b" href="com.maunoapp.koira://k/${inv[1]}">Avaa Mauno ja liity</a><p><b>Eikö mitään tapahtunut?</b> Asenna Mauno ensin sovelluskaupasta ja paina nappia sitten uudestaan. Kutsu toimii viikon ja yhdelle puhelimelle.</p>`);
       if (url.pathname === '/tietosuoja') return new Response(tietosuoja, { headers: { 'content-type': 'text/html; charset=utf-8' } });
       return new Response('Mauno', { status: url.pathname === '/' ? 200 : 404 });
@@ -93,7 +101,7 @@ export default {
     const raw = await req.text(); if (raw.length > MAX_BODY) return fail(413, 'liikaa');
     let body; try { body = JSON.parse(raw || '{}'); } catch { return fail(400, 'json'); }
     if (!body || typeof body !== 'object') return fail(400, 'json');
-    const token = /^Bearer ([\w-]{20,100})$/.exec(req.headers.get('authorization') || '')?.[1], open = name === 'perhe' || name === 'liity';
+    const token = /^Bearer ([\w-]{20,100})$/.exec(req.headers.get('authorization') || '')?.[1], open = name === 'perhe' || name === 'liity' || name === 'puuttuu';
     if (env.RAJA && !(await env.RAJA.limit({ key: open ? `ip:${req.headers.get('cf-connecting-ip')}` : `t:${token}` })).success) return fail(429, 'hitaammin');
     let me = null;
     if (!open) { me = token && await env.DB.prepare('SELECT id, family, name FROM members WHERE token = ? AND gone = 0').bind(await sha(token)).first(); if (!me) return fail(401, 'ei-perhetta'); }

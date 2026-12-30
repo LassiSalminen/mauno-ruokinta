@@ -1,6 +1,6 @@
 {
   "name": "mauno",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "private": true,
   "description": "Koiran ja kissan ruokinta-appi sovelluskauppoihin (Capacitor)",
   "scripts": {
@@ -12,6 +12,7 @@
   "dependencies": {
     "@capacitor/android": "^9.2.1",
     "@capacitor/app": "^9.0.3",
+    "@capacitor/barcode-scanner": "^4.1.0",
     "@capacitor/core": "^9.2.1",
     "@capacitor/ios": "^9.2.1",
     "@capacitor/local-notifications": "^9.0.1",

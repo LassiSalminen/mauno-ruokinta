@@ -1,11 +1,11 @@
 const { test, expect } = require('@playwright/test');
 const NOON = new Date('2026-11-16T12:00:00+02:00');
-test.beforeEach(async ({ page }) => { page.errors = []; page.on('pageerror', e => page.errors.push(e.message)); page.on('console', m => { if (m.type() === 'error' && !/favicon/.test(m.location().url)) page.errors.push(m.text()); }); await page.clock.install({ time: NOON }); });
+test.beforeEach(async ({ page }) => { page.errors = []; page.on('pageerror', e => page.errors.push(e.message)); page.on('console', m => { if (m.type() === 'error' && !/favicon/.test(m.location().url)) page.errors.push(m.text()); }); await page.clock.install({ time: NOON }); page.sent = []; await page.route('https://mauno.tahto.supply/**', r => { const q = r.request(); page.sent.push(`${q.method()} ${new URL(q.url()).pathname} ${q.postData() || ''}`); return q.url().endsWith('/ruoat') ? r.fulfill({ json: page.rows || [], headers: { 'access-control-allow-origin': '*' } }) : q.method() === 'OPTIONS' ? r.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } }) : r.fulfill({ json: { id: 'abcdefabcdefabcd' }, headers: { 'access-control-allow-origin': '*' } }); }); });
 test.afterEach(async ({ page }) => { expect(page.errors).toEqual([]); });
 async function start(page) {
   await page.goto('./'); await expect(page.locator('#next')).toBeDisabled();
   await page.fill('[name=name]', 'Mauno'); await page.fill('[name=kg]', '12,5'); await page.click('#next');
-  await page.click('[data-v=kcalkg]'); await page.fill('[name=kcal]', '3640'); await page.click('#next');
+  await page.click('summary'); await page.click('[data-v=kcalkg]'); await page.fill('[name=kcal]', '3640'); await page.click('#next');
   await expect(page.locator('[name=dayG]')).toHaveValue('175'); await page.click('#next');
   await expect(page.locator('h1')).toHaveText('Mauno');
 }
@@ -43,10 +43,10 @@ test('nimi näytetään tekstinä, ei HTML:nä', async ({ page }) => {
 test('keskiyön yli auki ollut näkymä vaihtuu uuteen päivään', async ({ page }) => {
   await start(page); await page.click('[data-meal="1"]'); await page.clock.fastForward('13:00:00'); await expect(page.locator('[data-meal="1"]')).not.toContainText('Annettu');
 });
-test('kaiken voi poistaa ja mitään ei lähetetä verkkoon', async ({ page }) => {
+test('kaiken voi poistaa, ja verkosta haetaan vain ruokalista', async ({ page }) => {
   const out = []; page.on('request', r => { if (!r.url().startsWith('http://localhost') && !r.url().startsWith('data:')) out.push(r.url()); });
   await start(page); await page.click('[data-go=settings]'); await page.click('#wipe'); await page.click('#modalForm .pri');
-  await expect(page.locator('h1')).toHaveText('Kuka syö?'); await page.reload(); await expect(page.locator('h1')).toHaveText('Kuka syö?'); expect(out).toEqual([]);
+  await expect(page.locator('h1')).toHaveText('Kuka syö?'); await page.reload(); await expect(page.locator('h1')).toHaveText('Kuka syö?'); expect([...new Set(out)]).toEqual(['https://mauno.tahto.supply/ruoat']); expect(new Set(page.sent)).toEqual(new Set(['GET /ruoat ']));
 });
 test('kuvakaappaukset ja leveys 320 px', async ({ page }) => {
   const shot = n => page.screenshot({ path: `kuvat/${n}.png` });
@@ -86,4 +86,15 @@ test('edellisen version tiedot säilyvät päivityksessä', async ({ page }) => 
   await page.addInitScript(v => { if (!localStorage.getItem('mauno-v1')) localStorage.setItem('mauno-v1', v); }, JSON.stringify(old)); await page.goto('./');
   await expect(page.locator('h1')).toHaveText('Mauno'); await expect(page.locator('[data-meal="0"]')).toContainText('Annettu klo 09.30'); await expect(page.locator('.big')).toHaveText('8,9 kg');
   await add(page, 'Misu', '4', 'kissa'); await page.click('#next'); await page.click('#next'); await page.reload(); await expect(page.locator('.pet')).toHaveCount(2); await expect(page.locator('.pet').first()).toContainText('Klo 09.30');
+});
+
+test('ruoka valitaan listalta, tai puuttuva ilmoitetaan ja täydentyy myöhemmin', async ({ page }) => {
+  await page.goto('./'); await page.fill('[name=name]', 'Musti'); await page.fill('[name=kg]', '12,5'); await page.click('#next');
+  await page.fill('[name=q]', 'hau hau loh'); await expect(page.locator('[data-food]')).toHaveCount(1); await page.screenshot({ path: 'kuvat/18-haku.png' }); await page.click('[data-food]'); await expect(page.locator('.hit.on')).toContainText('385 kcal'); await page.screenshot({ path: 'kuvat/19-valittu.png' });
+  await page.click('#next'); await expect(page.locator('[name=dayG]')).toHaveValue('165'); await page.click('#next'); expect(page.sent.filter(x => x.startsWith('POST'))).toEqual([]);
+  await page.click('[data-act=add]'); await page.click('[data-v=kissa]'); await page.fill('[name=name]', 'Mirri'); await page.fill('[name=kg]', '4'); await page.click('#next'); await page.fill('[name=q]', 'Hau-Hau'); await expect(page.locator('[data-food]')).toHaveCount(0);
+  await page.fill('[name=q]', '<b>Mirrin oma'); await page.click('[data-nofood]'); await expect(page.locator('.hit.on')).toContainText('<b>Mirrin oma'); await page.click('#next'); await expect(page.locator('[name=dayG]')).toHaveValue('50'); await page.click('#next');
+  await expect.poll(() => page.sent.filter(x => x.startsWith('POST'))).toEqual(['POST /api/puuttuu {"name":"<b>Mirrin oma","kind":"c"}']);
+  page.rows = [['', 'Mirrin', 'Oma', 'c', 'kuiva', 400, 0, 'abcdefabcdefabcd'], ['', 'Rikki', 'Rivi', 'c', 'outo', 400]]; await page.clock.fastForward('25:00:00'); await page.reload();
+  await page.locator('.pet', { hasText: 'Mirri' }).locator('[data-open]').click(); await expect(page.locator('.alert')).toContainText('Ruoan tiedot löytyivät'); await page.click('.alert [data-go=settings]'); await expect(page.locator('.hit.on')).toContainText('Mirrin Oma'); await expect(page.locator('.hit.on')).toContainText('400 kcal'); await expect(page.locator('[name=dayG]')).toHaveValue('50'); await page.click('#ok'); await expect(page.locator('.alert')).toHaveCount(0);
 });

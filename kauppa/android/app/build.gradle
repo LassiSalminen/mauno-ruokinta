@@ -13,8 +13,8 @@ android {
     defaultConfig {
         applicationId "com.maunoapp.koira"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 10
-        versionName "0.8.0"
+        versionCode 11
+        versionName "0.9.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -61,3 +61,6 @@ try {
 } catch(Exception e) {
     logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
 }
+
+// Viivakoodi luetaan avoimella ZXingillä puhelimessa. Googlen ML Kit jätetään pois, koska sitä ei käytetä ja se lähettäisi käyttötietoja.
+configurations.configureEach { exclude group: 'com.google.mlkit' }

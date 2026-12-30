@@ -89,7 +89,11 @@ else {
 }
 // Toinen lemmikki: kissa, oma muistutus, widget koskee kaikkia ja perheen uutinen osuu oikeaan
 p = await open(); p.setDefaultTimeout(30000); await p.click('#mNo', { timeout: 3000 }).catch(() => {}); await p.click('[data-act=seen]', { timeout: 3000 }).catch(() => {});
-await p.click('[data-act=add]'); await p.click('[data-v=kissa]'); await p.fill('[name=name]', 'Misu'); await p.fill('[name=kg]', '4'); for (let i = 0; i < 3; i++) await p.click('#next');
+await p.click('[data-act=add]'); await p.click('[data-v=kissa]'); await p.fill('[name=name]', 'Misu'); await p.fill('[name=kg]', '4'); await p.click('#next');
+// Viivakoodin lukija avautuu ja sulkeutuu, ja ruoka löytyy mukana tulevasta listasta
+await d.shell(`pm grant ${PKG} android.permission.CAMERA`); await p.click('#scan'); await wait(6000); const cam = String(await d.shell('dumpsys activity activities | grep -E "topResumedActivity|ResumedActivity"')); console.log('lukija', cam.trim().slice(0, 200)); await shot('17-lukija'); assert.ok(cam.includes(PKG) && !cam.includes('MainActivity'), 'viivakoodin lukija avautuu');
+await d.shell('input keyevent 4'); await wait(3000); await p.fill('[name=q]', 'bilanx steril'); await p.click('[data-food]'); await p.waitForSelector('.hit.on'); await shot('18-ruoka'); console.log('ruoka valittu listalta');
+for (let i = 0; i < 2; i++) await p.click('#next');
 await p.waitForSelector('.pet >> nth=1'); await p.waitForTimeout(3000); await shot('14-kaksi'); pend = await getPend(); assert.ok(pend.length <= 60 && pend.some(n => n.title === 'Misu') && pend.some(n => n.title === 'Mauno'), 'molemmilla on muistutukset');
 while (await p.$('.pet:has-text("Mauno") .meal:not(.done)')) { await p.click('.pet:has-text("Mauno") .meal:not(.done)'); await p.waitForTimeout(500); }
 await d.shell('input keyevent 3'); await wait(3000); await shot('15-widget-kaksi'); const mb = await find(/text="Misu: aamuruoka annettu"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/); assert.ok(mb, 'widget näyttää kissan aterian'); await d.shell(`input tap ${mb[0]} ${mb[1]}`); await wait(4000);

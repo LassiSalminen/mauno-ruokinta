@@ -45,6 +45,15 @@
   function splitDay(dayG, n) {
     const each = Math.floor(dayG / n), out = Array(n).fill(each); out[n - 1] += dayG - each * n; return out;
   }
+  /** Ruokahaku. Rivi: [ean, merkki, nimi, k|c, laji, kcal/100 g, arvio, puuttuvan tunnus]. Sanat saavat olla missä järjestyksessä tahansa. */
+  const plain = s => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f'’&]/g, '').replace(/[^a-z0-9+]+/g, ' ').trim();
+  const foodFrom = r => ({ type: r[4], name: `${r[1]} ${r[2]}`, kcal100: r[5], dl: null });
+  function findFoods(rows, q, dog, max = 6) {
+    const w = plain(q).split(' ').filter(Boolean), kind = isCat(dog) ? 'c' : 'k', seen = new Set(); if (!w.length) return [];
+    return rows.filter(r => { if (r[3] !== kind) return false; const t = ` ${plain(`${r[1]} ${r[2]}`)}`, k = r.slice(1, 6).join('|'); if (seen.has(k) || !w.every(x => t.includes(` ${x}`) || (x.length > 3 && t.includes(x)))) return false; seen.add(k); return true; }).slice(0, max);
+  }
+  /** Viivakoodi voi tulla etunollalla tai ilman (UPC ja EAN). */
+  const byEan = (rows, code) => { const c = String(code).replace(/^0+/, ''); return /^\d{7,14}$/.test(c) ? rows.find(r => r[0] && r[0].replace(/^0+/, '') === c) || null : null; };
   const dayG = s => s.meals.reduce((a, m) => a + m.g, 0);
   const mealName = (s, i) => (MEAL_NAMES[s.meals.length] || [])[i] || 'Ruoka';
   const feedsOf = (s, day) => s.feeds.filter(f => f.day === day);
@@ -134,6 +143,6 @@
     return out.sort(by).slice(0, MAX_NOTIF - few.length).concat(few).sort(by);
   }
 
-  const api = { newPet, migrate, sortPets, bagOwner, eaters, removePet, isCat, maxKg, list, DAY, MEAL_TIMES, MEAL_NAMES, TYPES, ymd, at, num, kcal100, suggestDayG, splitDay, dayG, mealName, feedsOf, mealG, rebalance, firstDay, givenG, doneFeed, stock, prune, notifId, feedFromNotif, widget, notifications };
+  const api = { newPet, migrate, sortPets, bagOwner, eaters, foodFrom, findFoods, byEan, removePet, isCat, maxKg, list, DAY, MEAL_TIMES, MEAL_NAMES, TYPES, ymd, at, num, kcal100, suggestDayG, splitDay, dayG, mealName, feedsOf, mealG, rebalance, firstDay, givenG, doneFeed, stock, prune, notifId, feedFromNotif, widget, notifications };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Logic = api;
 })(typeof self !== 'undefined' ? self : this);

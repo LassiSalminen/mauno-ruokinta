@@ -25,7 +25,7 @@
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSCameraUsageDescription</key>
-	<string>Voit ottaa koirastasi kuvan sovelluksen etusivulle.</string>
+	<string>Voit ottaa lemmikistäsi kuvan ja lukea ruokapussin viivakoodin.</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>
