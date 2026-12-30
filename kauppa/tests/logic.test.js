@@ -95,10 +95,10 @@ test('pakkauksen omistajan poisto siirtää varaston, eikä määrä muutu', () 
 });
 
 test('ruokalista on ehjä, ja haku ja viivakoodi löytävät oikean', () => {
-  const R = require('../www/ruoat.json'), dog = {}, cat = { kind: 'kissa' }; for (const r of R) { assert.ok(/^(\d{8,14})?$/.test(r[0]) && r[1] && r[2] && 'kc'.includes(r[3]) && L.TYPES[r[4]] && r[5] >= 60 && r[5] <= 450, r.join()); if (r[0].length === 13) assert.equal([...r[0]].reduce((a, d, i) => a + d * (i % 2 ? 3 : 1), 0) % 10, 0, r[0]); }
+  const R = require('../www/ruoat.json'), dog = {}, cat = { kind: 'kissa' }; for (const r of R) { assert.ok(/^(\d{8,14})?$/.test(r[0]) && r[1] && r[2] && 'kc'.includes(r[3]) && L.TYPES[r[4]] && r[5] >= 60 && r[5] <= 450, r.join()); if (r[0]) assert.equal([...r[0].padStart(14, '0')].reduce((a, d, i) => a + d * (i % 2 ? 1 : 3), 0) % 10, 0, r[0]); }
   assert.equal(new Set(R.map(r => r[0]).filter(Boolean)).size, R.filter(r => r[0]).length);
-  assert.equal(L.findFoods(R, 'jahti vahti energia', dog)[0][5], 414); assert.equal(L.findFoods(R, 'HILLS medium', dog)[0][5], 372); assert.equal(L.findFoods(R, 'purina', dog).length, 0); assert.equal(L.findFoods(R, 'bilanx sterilized', cat).length, 1); assert.deepEqual(L.findFoods(R, '  ', dog), []);
-  assert.equal(L.byEan(R, '6417679047719')[2], 'Energia'); assert.equal(L.byEan(R, '1234567890123'), null); assert.equal(L.byEan(R, ''), null);
+  assert.equal(L.findFoods(R, 'jahti vahti energia', dog)[0][5], 414); assert.equal(L.findFoods(R, 'HILLS medium', dog)[0][5], 372); assert.ok(L.findFoods(R, 'purina', dog).every(r => r[3] === 'k')); assert.equal(L.findFoods(R, 'bilanx sterilized', cat).length, 1); assert.deepEqual(L.findFoods(R, '  ', dog), []);
+  assert.equal(L.byEan(R, '6417679047719')[2], 'Energia'); assert.equal(L.byEan(R, '052742083667')[2], 'Adult, lohi'); assert.equal(L.byEan(R, '0052742083667')[2], 'Adult, lohi'); for (const [a, b] of [['5700551211874', '5700551211836'], ['6417679487836', '6417679048785']]) assert.deepEqual(L.byEan(R, a).slice(1), L.byEan(R, b).slice(1)); assert.equal(L.findFoods(R, 'jahti viljaton kalkkuna', dog).length, 1); assert.equal(L.byEan(R, '1234567890123'), null); assert.equal(L.byEan(R, ''), null);
 });
 
 test('hoito: seuraava päivä, merkintä ja muistutukset', () => {

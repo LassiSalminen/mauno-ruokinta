@@ -45,6 +45,7 @@ label.f{display:block;color:var(--muted);font-size:.95rem}label.f input,label.f 
 .nav{display:flex;gap:10px;margin-top:auto;padding-top:14px}.nav .pri{flex:1;min-height:58px;font-size:1.1rem}
 .mrow{display:grid;grid-template-columns:1fr 124px 104px;gap:8px;align-items:center}
 .mrow.cups{grid-template-columns:1fr 124px}.step{grid-column:1/-1;display:grid;grid-template-columns:56px 1fr 56px;gap:8px;align-items:center;text-align:center}.step b{font-size:1.15rem}.step button{font-size:1.4rem;padding:8px 0;min-height:48px}
+.brands{display:flex;flex-wrap:wrap;gap:8px}.brands .chip{padding:10px 14px}
 .unit{position:relative}.unit input{padding-right:34px}.unit span{position:absolute;right:13px;top:50%;transform:translateY(-50%);color:var(--muted)}
 .modal{position:fixed;inset:0;background:rgba(20,35,15,.5);display:grid;place-items:end center;padding:16px;padding-bottom:calc(env(safe-area-inset-bottom) + 16px);z-index:5;overflow:auto}
 .box{background:var(--card);border-radius:24px;padding:20px;width:100%;max-width:480px;display:flex;flex-direction:column;gap:14px}.box h2{font-size:1.3rem}

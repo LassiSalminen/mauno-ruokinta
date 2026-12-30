@@ -324,7 +324,9 @@ async function reportFoods() {
   for (const p of S.pets) { const f = p.food; if (!f.ask || p.dog.bag) continue;
     try { const { id } = await call('puuttuu', { name: f.name, kind: L.isCat(p.dog) ? 'c' : 'k', ...(f.ean && { ean: f.ean }) }, null), q = byId(p.id); if (!q || q.food.name !== f.name || !q.food.ask) continue; const { ask, ean, ...food } = q.food; for (const e of L.eaters(q, S.pets)) e.food = { ...clone(food), miss: id }; save(); } catch { return; } }
 }
-const hitRows = () => { const h = L.findFoods(foods, D.q || '', D.dog), typed = (D.q || '').trim(); if (typed.length < 2) return '';
+/** Ennen hakua näkyvät merkit, jotta lista ei näytä tyhjältä. Merkin nimellä näytetään kaikki sen ruoat. */
+const brands = () => [...new Set(foods.filter(r => r[3] === (kissa() ? 'c' : 'k')).map(r => r[1]))].sort((a, b) => a.localeCompare(b, 'fi'));
+const hitRows = () => { const typed = (D.q || '').trim(), all = brands(), h = L.findFoods(foods, typed, D.dog, all.includes(typed) ? 60 : 6); if (typed.length < 2) return all.length ? `<p class="note">Tai valitse merkki:</p><div class="brands">${all.map(b => `<button type="button" class="chip" data-brand="${esc(b)}">${esc(b)}</button>`).join('')}</div>` : '';
   return `${h.map(r => `<button type="button" class="hit" data-food="${foods.indexOf(r)}"><b>${esc(r[1])}</b><small>${esc(r[2])}</small></button>`).join('')}<button type="button" class="hit none" data-nofood="1"><b>${h.length ? 'Mikään näistä ei ole oikea' : 'Ei löytynyt'}</b><small>Käytä nimeä ”${esc(typed.slice(0, 60))}”. Me täydennämme tiedot.</small></button>`; };
 const Scan = plug('CapacitorBarcodeScanner');
 async function scan() {
@@ -409,8 +411,8 @@ function bind(redraw, checkBtn) {
   if ($('own')) $('own').ontoggle = e => { if (D) D.own = e.target.open; };
   if ($('scan')) $('scan').onclick = scan;
   if ($('foodX')) $('foodX').onclick = () => { D.food = { type: D.food.type, name: '', kcal100: null, dl: null }; suggest(); redraw(); app.querySelector('[name=q]')?.focus(); };
-  if ($('hits')) { loadFoods().then(() => { if (D && $('hits') && D.q) $('hits').innerHTML = hitRows(); });
-    $('hits').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.food) return pickFood(foods[+b.dataset.food]); D.food = { ...D.food, name: D.q.trim().slice(0, 60), ask: 1, ...(D.ean && { ean: D.ean }) }; D.q = ''; D.ean = ''; redraw(); }; }
+  if ($('hits')) { loadFoods().then(() => { if (D && $('hits')) $('hits').innerHTML = hitRows(); });
+    $('hits').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.brand) { D.q = b.dataset.brand; app.querySelector('[name=q]').value = D.q; $('hits').innerHTML = hitRows(); $('hits').querySelector('button')?.focus(); return; } if (b.dataset.food) return pickFood(foods[+b.dataset.food]); D.food = { ...D.food, name: D.q.trim().slice(0, 60), ask: 1, ...(D.ean && { ean: D.ean }) }; D.q = ''; D.ean = ''; redraw(); }; }
   notes(); checkBtn();
 }
 function setMeals(n) {
@@ -468,7 +470,7 @@ function settings() {
     ${famCard()}
     ${Widget ? `<section class="card"><h2>Kotinäyttö</h2><p class="note">${cap.getPlatform() === 'ios' ? 'Näet widgetistä suoraan, onko ruoka jo annettu. Paina kotinäyttöä tai lukitusnäyttöä pitkään, valitse muokkaus ja etsi Nomps.</p>' : 'Näet widgetistä suoraan, onko ruoka jo annettu.</p><button class="line" data-act="widget">Lisää widget</button>'}</section>` : ''}
     <section class="card"><h2>Tietosi</h2><p class="note">${S.fam ? 'Tiedot ovat perheenne puhelimissa ja palvelimella EU:ssa. Kun viimeinen aikuinen poistuu perheestä, ne poistetaan palvelimelta.' : 'Lemmikkien tiedot ovat vain tässä puhelimessa.'}</p>${PRIVACY}<button class="line danger" id="wipe">Poista kaikki tiedot</button></section>
-    <p class="note" style="text-align:center">Nomps 0.12.0</p>`;
+    <p class="note" style="text-align:center">Nomps 0.13.0</p>`;
   app.innerHTML = `<header class="top">${BACK}<div><h1>Asetukset</h1></div></header>${pet}${p && many() ? '<button class="line danger" data-act="remove">Poista lemmikki</button>' : common()}`;
   if (p) {
     bind(settings, () => { $('ok').disabled = !readyAll(); $('miss').textContent = PARTS.map(missing).filter(Boolean).join(' '); });
