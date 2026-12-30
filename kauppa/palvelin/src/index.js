@@ -4,6 +4,9 @@
 import { notify, events } from './push.js';
 import { list, missing, admin } from './ruoat.js';
 import tietosuoja from '../../tietosuoja.html';
+import kayttoehdot from '../../www/kayttoehdot.html';
+import tilausehdot from '../../www/tilausehdot.html';
+const PAGES = { '/tietosuoja': tietosuoja, '/kayttoehdot': kayttoehdot, '/tilausehdot': tilausehdot };
 const DAY = 864e5, INVITE_MS = 7 * DAY, KEEP_FEEDS = 400 * DAY, KEEP_FAMILY = 730 * DAY;
 const KEY = /^(?:[a-z0-9]{4,12}\/)?(dog|food|meals|stock|warn|f:[\w:-]{1,40}|c:[a-z0-9]{4,20})$/, MAX_BODY = 256 * 1024, MAX_ITEMS = 500, MAX_JSON = 2000, MAX_MEMBERS = 20;
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type', 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-max-age': '86400' };
@@ -97,8 +100,8 @@ export default {
     }
     if (req.method === 'GET') {
       if (url.pathname === '/ruoat') return Response.json(await list(env.DB), { headers: { ...CORS, 'cache-control': 'public, max-age=3600' } });
-      if (inv) return page('Kutsu perheeseen – Nomps', `<h1>Tervetuloa mukaan 🐾</h1><p>Näet Nomps-sovelluksesta, onko ruoka jo annettu ja kuka sen antoi.</p><a class="b" href="com.maunoapp.koira://k/${inv[1]}">Avaa Nomps ja liity</a><p><b>Eikö mitään tapahtunut?</b> Asenna Nomps ensin sovelluskaupasta ja paina nappia sitten uudestaan. Kutsu toimii viikon ja yhdelle puhelimelle.</p>`);
-      if (url.pathname === '/tietosuoja') return new Response(tietosuoja, { headers: { 'content-type': 'text/html; charset=utf-8' } });
+      if (inv) return page('Kutsu perheeseen – Nomps', `<h1>Tervetuloa mukaan 🐾</h1><p>Näet Nomps-sovelluksesta, onko ruoka jo annettu ja kuka sen antoi.</p><p><b>1.</b> Asenna Nomps tähän puhelimeen, jos sitä ei vielä ole.<br><b>2.</b> Tule takaisin tälle sivulle ja paina nappia.</p><a class="b" href="com.maunoapp.koira://k/${inv[1]}">Avaa Nomps ja liity</a><p>Kutsu toimii viikon ja yhdelle puhelimelle.</p>`);
+      if (Object.hasOwn(PAGES, url.pathname)) return new Response(PAGES[url.pathname], { headers: { 'content-type': 'text/html; charset=utf-8' } });
       return new Response('Nomps', { status: url.pathname === '/' ? 200 : 404 });
     }
     const name = /^\/api\/(\w+)$/.exec(url.pathname)?.[1], fn = Object.hasOwn(API, name || '') && API[name];

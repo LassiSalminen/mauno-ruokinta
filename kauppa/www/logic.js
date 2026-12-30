@@ -160,10 +160,12 @@
   /** Tämän puhelimen valinnat: ruoka-ajat, antamatta jäänyt ateria, hoito, ruoan loppuminen ja perheen kirjaukset.
    *  `S.remind` koskee ruoka-aikoja, muut ovat kohdassa `S.off`. Lapsen puhelin saa aluksi vain ruoka-ajat ja kirjaukset. */
   const KINDS = ['meal', 'late', 'care', 'stock', 'news'], LATE_MIN = 60;
-  const wants = (S, k) => k === 'meal' ? !!S.remind : S.off ? !S.off[k] : k === 'news' || (!!S.remind && !S.fam?.child);
+  const wants = (S, k) => k === 'stock' && S.free ? false : k === 'meal' ? !!S.remind : S.off ? !S.off[k] : k === 'news' || (!!S.remind && !S.fam?.child);
   /** Kun yhtä vaihdetaan, muut jäävät niin kuin ne olivat. */
   const setWant = (S, k, on) => { S.off = Object.fromEntries(KINDS.slice(1).map(x => [x, !(x === k ? on : wants(S, x))])); if (k === 'meal') S.remind = on; };
   const lateId = (t, i, pet) => notifId(t + LATE_MIN * 6e4, 'l' + i, pet);
+  /** Punnitukset ovat lemmikin tiedoissa muodossa [[päivä, kg], …]: yksi päivää kohti, enintään 60. */
+  const addWeight = (dog, day, kg) => ({ ...dog, kg, w: (dog.w || []).filter(x => x[0] !== day).concat([[day, kg]]).sort((a, b) => a[0] < b[0] ? -1 : 1).slice(-60) });
   const list = a => a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} ja ${a.at(-1)}`;
   /** Tulevat puhelimen ilmoitukset. Jo annetuista aterioista ei muistuteta. Kun lemmikkejä on paljon, lähimmät mahtuvat mukaan. */
   function notifications(S, now) {
@@ -194,6 +196,6 @@
     return meals.concat(late.sort(by).slice(0, room - meals.length), few).sort(by);
   }
 
-  const api = { KINDS, LATE_MIN, wants, setWant, lateId, CUPS, isCup, isEst, cupsG, cupsDay, cupTxt, cupPortion, portion, givenCups, settle, CARE, EVERY, careNext, careName, careDone, careToday, careId, newPet, migrate, sortPets, bagOwner, eaters, foodFrom, findFoods, byEan, removePet, isCat, maxKg, list, DAY, MEAL_TIMES, MEAL_NAMES, TYPES, ymd, at, num, kcal100, guideG, suggestDayG, splitDay, dayG, mealName, feedsOf, mealG, rebalance, firstDay, givenG, doneFeed, stock, prune, notifId, feedFromNotif, widget, notifications };
+  const api = { addWeight, KINDS, LATE_MIN, wants, setWant, lateId, CUPS, isCup, isEst, cupsG, cupsDay, cupTxt, cupPortion, portion, givenCups, settle, CARE, EVERY, careNext, careName, careDone, careToday, careId, newPet, migrate, sortPets, bagOwner, eaters, foodFrom, findFoods, byEan, removePet, isCat, maxKg, list, DAY, MEAL_TIMES, MEAL_NAMES, TYPES, ymd, at, num, kcal100, guideG, suggestDayG, splitDay, dayG, mealName, feedsOf, mealG, rebalance, firstDay, givenG, doneFeed, stock, prune, notifId, feedFromNotif, widget, notifications };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Logic = api;
 })(typeof self !== 'undefined' ? self : this);
