@@ -30,9 +30,20 @@ android {
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
+        // Kaupan latausavain tulee ympäristöstä (scripts/avain.mjs tekee sen). Ilman sitä paketti jää allekirjoittamatta.
+        if (System.getenv('NOMPS_AVAIN')) {
+            kauppa {
+                storeFile file(System.getenv('NOMPS_AVAIN'))
+                storeType 'PKCS12'
+                storePassword System.getenv('NOMPS_SALASANA')
+                keyAlias 'nomps'
+                keyPassword System.getenv('NOMPS_SALASANA')
+            }
+        }
     }
     buildTypes {
         release {
+            signingConfig = System.getenv('NOMPS_AVAIN') ? signingConfigs.kauppa : null
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }

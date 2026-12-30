@@ -1,0 +1,36 @@
+// Kauppasivun kuvat kansioon kauppakuvat/: npm start käyntiin, sitten node scripts/kauppakuvat.mjs
+import { chromium } from '@playwright/test';
+import { mkdir, readFile } from 'node:fs/promises';
+const OUT = 'kauppakuvat', NOW = new Date('2026-11-16T17:20:00+02:00'), ME = 'm1', MEMBERS = [{ id: 'm1', name: 'Äiti' }, { id: 'm2', name: 'Isä' }, { id: 'm3', name: 'Elli', child: true }];
+await mkdir(OUT, { recursive: true });
+const b = await chromium.launch({ executablePath: process.env.CHROME || undefined }), c = await b.newContext({ viewport: { width: 380, height: 700 }, deviceScaleFactor: 3, locale: 'fi-FI', timezoneId: 'Europe/Helsinki' }), p = await c.newPage();
+p.setDefaultTimeout(8000); await p.clock.install({ time: NOW });
+await p.route('https://mauno.tahto.supply/**', () => {});
+const form = async (name, kg) => { await p.fill('[name=name]', name); await p.fill('[name=kg]', kg); await p.click('#next'); await p.click('#next'); await p.click('[data-chips=mode] [data-v=g]'); await p.click('#next'); };
+await p.goto('http://localhost:4180/'); await form('Rekku', '12,5');
+await p.click('[data-act=bag]'); await p.fill('[name=kg]', '12'); await p.click('#modalForm .pri');
+for (const [kind, name] of [['laake', 'Nivelravinne'], ['kynnet', '']]) { await p.click('[data-act=care]'); await p.selectOption('[name=kind]', kind); if (name) await p.fill('#modalForm [name=name]', name); await p.click('#modalForm .pri'); }
+await p.click('[data-act=add]'); await p.click('[data-v=kissa]'); await form('Misu', '4');
+// Viikon kirjaukset ja perhe suoraan tallennettuun tilaan
+const set = o => p.evaluate(({ o, MEMBERS, ME }) => {
+  const S = JSON.parse(localStorage['mauno-v1']), L = window.Logic, now = Date.now();
+  S.fam = { token: 'kuva', me: o.child ? 'm3' : ME, rev: 0, seen: {}, members: MEMBERS, ...(o.child && { child: true }) };
+  S.pets.forEach((q, n) => { q.began = now - 9 * 864e5; q.feeds = []; for (let d = -7; d <= 0; d++) for (const s of [0, 1]) { const t = L.at(now, d, s ? 17 : 7, 5 + n * 3 + s * 2), day = L.ymd(t); if (d === 0 && s === 1 && n >= (o.eveningDone ?? 0)) continue; q.feeds.push({ id: `${day}:${s}:${n}`, slot: s, g: n ? 25 : 85, c: t, t, day, by: ['m2', 'm1', 'm3'][(n + s + d + 9) % 3] }); } });
+  if (o.noCare) S.pets.forEach(q => { q.care = []; });
+  localStorage['mauno-v1'] = JSON.stringify(S);
+}, { o, MEMBERS, ME });
+const css = '#toast,.toast{display:none!important}';
+const snap = async () => { await p.clock.runFor(6000); await p.addStyleTag({ content: css }); return 'data:image/png;base64,' + (await p.screenshot()).toString('base64'); };
+const pics = [];
+await set({ eveningDone: 1 }); await p.reload(); pics.push(['Onko joku jo ruokkinut?', 'Näet sen yhdellä silmäyksellä.', await snap()]);
+await set({ child: true }); await p.reload(); pics.push(['Lapsikin osaa', 'Isot napit. Ei asetuksia.', await snap()]);
+await set({ eveningDone: 0 }); await p.reload(); await p.locator('[data-open="0"]').click(); await p.locator('[data-meal="0"]').evaluate(e => window.scrollTo(0, e.getBoundingClientRect().top + scrollY - 20)); const care = await snap();
+await set({ eveningDone: 0, noCare: true }); await p.reload(); await p.locator('[data-open="0"]').click(); await p.locator('[data-meal="0"]').evaluate(e => window.scrollTo(0, e.getBoundingClientRect().top + scrollY - 20)); pics.push(['Ruoka ei lopu yllättäen', 'Tiedät, montako päivää pussi riittää.', await snap()]);
+pics.push(['Lääkkeet ja kynnet muistissa', 'Muistutus tulee ajallaan.', care]);
+const font = (await readFile('www/fonts/nunito.woff2')).toString('base64'), icon = (await readFile('assets/icon-only.png')).toString('base64');
+const HEAD = `<style>@font-face{font-family:N;src:url(data:font/woff2;base64,${font});font-weight:200 1000}*{box-sizing:border-box;margin:0}body{font-family:N;background:#4b8431;color:#fff;overflow:hidden}`;
+const q = await (await b.newContext()).newPage(), draw = async (n, w, h, html) => { await q.setViewportSize({ width: w, height: h }); await q.setContent(html); await q.evaluate(() => document.fonts.ready); await q.waitForTimeout(200); await q.screenshot({ path: `${OUT}/${n}.png` }); };
+for (const [i, [t, s, img]] of pics.entries()) await draw(`puhelin-${i + 1}`, 1080, 1920, `${HEAD}h1{font-size:84px;font-weight:900;line-height:1.05;text-align:center;padding:90px 60px 0}p{font-size:42px;font-weight:600;text-align:center;padding:18px 60px 0}img{display:block;width:820px;margin:60px auto 0;border-radius:56px 56px 0 0;border:14px solid #1f2f18;border-bottom:0}</style><h1>${t}</h1><p>${s}</p><img src="${img}">`);
+await draw('ikoni-512', 512, 512, `<style>*{margin:0}</style><img width=512 height=512 src="data:image/png;base64,${icon}">`);
+await draw('esittelykuva-1024x500', 1024, 500, `${HEAD}body{display:flex;align-items:center;height:500px;padding:0 40px;gap:24px}img{width:340px;height:340px}h1{font-size:120px;font-weight:900;line-height:1}p{font-size:38px;font-weight:700;margin-top:10px;white-space:nowrap}</style><img src="data:image/png;base64,${icon}"><div><h1>Nomps</h1><p>Onko koira tai kissa jo syönyt?</p></div>`);
+await b.close();

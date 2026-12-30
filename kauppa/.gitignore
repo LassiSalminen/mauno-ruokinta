@@ -5,3 +5,8 @@ laite/
 build/
 .wrangler/
 wrangler.oma.jsonc
+
+# Kaupan avaimet eivät kuulu GitHubiin
+*.p12
+*.jks
+salasana.txt

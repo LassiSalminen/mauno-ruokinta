@@ -27,12 +27,52 @@ Paina ateriaa, kun olet antanut ruoan. Siinä kaikki.
 • Halutessasi näet, montako päivää ruoka vielä riittää, ja saat varoituksen ennen kuin se loppuu.
 • Raakaruokkijalle illan muistutus ottaa huomisen ruoka sulamaan.
 • Kuiva-, märkä- ja raakaruoalle, 1–4 ateriaa päivässä.
-• Ei mainoksia. Yksin käytettynä tiedot pysyvät puhelimessasi.
+• Ei muiden mainoksia. Yksin käytettynä tiedot pysyvät puhelimessasi.
 
 Ruokamäärä on laskennallinen arvio terveelle aikuiselle koiralle tai kissalle. Pennulle, tiineelle tai sairaalle eläimelle määrä katsotaan ruokapakkauksesta tai kysytään eläinlääkäriltä.
 
-## Lomakkeiden vastaukset
-- **Play, tietoturva:** kerää, jos käyttäjä ottaa perhejaon käyttöön: nimi (vapaaehtoinen), muu käyttäjän luoma sisältö (lemmikit, ruokinnat ja puuttuvaksi ilmoitetut ruoat). Tarkoitus: sovelluksen toiminnot. Salattu siirrossa, poisto mahdollinen. Ei jaeta kolmansille (Cloudflare on käsittelijä). Ei tilejä, ei mainoksia.
-- **App Store, tietosuoja:** Data Linked to You: Name, Other User Content, tarkoitus App Functionality. Ei seurantaa.
-- **Kohdeyleisö (Play):** kaikki ikäryhmät, myös alle 13. Silloin Families-säännöt koskevat sovellusta: ei mainoksia, lapsen tiedot vain huoltajan luvalla. Tarkista ennen lähettämistä, että Firebase Cloud Messaging kelpaa lapsille suunnattuun sovellukseen. **Ikäraja:** kaikille sopiva sisältö. **App Store:** ei Kids-luokkaan, ikäraja 4+.
-- **Tietosuojaseloste:** https://mauno.tahto.supply/tietosuoja (julkaistaan palvelimen mukana).
+## Kuvat (kansio `kauppakuvat/`, tehdään komennolla `node scripts/kauppakuvat.mjs`)
+- **Play:** `ikoni-512.png`, `esittelykuva-1024x500.png` ja `puhelin-1…4.png` (1080 × 1920).
+- **App Store** vaatii omat koot, tehdään kun Applen tili on olemassa.
+
+## Lomakkeiden vastaukset, Google Play
+Vastaukset kuvaavat versiota 0.18.0, jossa ostaminen ei ole käytössä. Tarkista ne uudelleen, kun Premium avataan.
+
+- **Sovelluksen käyttöoikeus:** kaikki toiminnot ovat käytettävissä ilman kirjautumista.
+- **Mainokset:** ei.
+- **Mainostunnus (AD_ID):** ei käytetä. Paketin luvat tarkistetaan joka rakennuksessa (`scripts/pakettitesti.mjs`).
+- **Ikäraja (IARC):** apuohjelma. Ei väkivaltaa, seksiä, päihteitä, uhkapeliä eikä ostoja. "Voivatko käyttäjät olla yhteydessä tai jakaa sisältöä": kyllä, vain oman perheen kesken kutsulinkillä.
+- **Kohdeyleisö:** kaikki ikäryhmät, myös alle 13. Families-säännöt koskevat silloin sovellusta.
+- **Terveys, uutiset, talous, viranomainen:** ei.
+
+**Tietoturvalomake.** Kerää tietoja: kyllä, vain kun perhejako otetaan käyttöön. Jaetaan muille: ei (Cloudflare ja Google Firebase käsittelevät tietoja kehittäjän puolesta). Salattu siirrossa: kyllä. Poiston voi pyytää: kyllä, myös suoraan sovelluksesta.
+
+| Tieto | Pakollinen | Tarkoitus |
+|---|---|---|
+| Nimi (nimi tai lempinimi) | valinnainen | sovelluksen toiminnot |
+| Muu käyttäjän sisältö (lemmikit, ruokinnat, hoidot, puuttuvaksi ilmoitetut ruoat) | valinnainen | sovelluksen toiminnot |
+| Laitteen tai muu tunnus (Firebasen ilmoitustunnus) | valinnainen | sovelluksen toiminnot |
+
+## Lapsisäännöt (Families), tarkistettu 30.12.2026
+| Vaatimus | Nomps |
+|---|---|
+| Ei mainostunnusta, IMEI- tai SIM-tietoja, sijaintia | Ei pyydetä, tarkistetaan joka rakennuksessa |
+| Vain kirjastoja, joiden ehdot sallivat lapsille suunnatun palvelun | Ainoa Googlen palvelu on Firebase Cloud Messaging. Sen ehdoissa ei ole kieltoa lapsille suunnatusta käytöstä. Google ei myöskään erikseen vahvista, että se on hyväksytty. |
+| Aikuinen päättää, ennen kuin lapsi jakaa henkilötietoja | Huoltaja tekee lapsen kutsun, antaa luvan ja kirjoittaa nimen |
+| Muistutus verkkoturvallisuudesta, jos lapsi voi lähettää vapaata sisältöä | Lapsen näkymässä ei voi kirjoittaa eikä lähettää kuvia |
+| Ei harhaanjohtavia ostoja | Lapsen näkymässä ei ole Premiumia, bannereita eikä ostoja |
+| Tietosuojaseloste kertoo lasten tiedoista | Oma kohta "Lapset" |
+
+## Lomakkeiden vastaukset, App Store
+- **Tietosuoja:** Data Linked to You: Name, Other User Content, tarkoitus App Functionality. Device ID lisätään, kun iPhonen push tehdään. Ei seurantaa.
+- Ei Kids-luokkaan, ikäraja 4+.
+
+## Osoitteet
+- **Tietosuojaseloste:** https://mauno.tahto.supply/tietosuoja
+
+## Ennen lähettämistä
+1. Toiminimi, Y-tunnus ja Google Playn yritystili.
+2. Myyjän tiedot käyttö- ja tilausehtoihin (kohdat TÄYDENNÄ).
+3. Latausavain omalla koneella: `node scripts/avain.mjs --github`. Kansio `Nomps-avain` varmuuskopioidaan. Sen jälkeen GitHub allekirjoittaa paketin itse.
+4. Paketti: GitHub → Actions → Kauppaversio → `mauno-android` → `app-release.aab`.
+5. Ensin sisäinen testaus, ei suoraan julki.
