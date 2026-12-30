@@ -135,3 +135,9 @@ test('kukin puhelin valitsee omat muistutuksensa, ja antamatta jääneestä kysy
   const T = { ...S, remind: false }; L.setWant(T, 'care', true); assert.equal(kinds(T), '0010'); assert.equal(L.widget(T, now).news, undefined); L.setWant(T, 'news', false); assert.equal(L.widget(T, now).news, false);
   p.feeds.push({ id: '2026-11-16:0', day: '2026-11-16', slot: 0, g: 85, t: now, c: now }); assert.ok(!L.notifications(S, now).some(x => x.extra?.slot === 0 && x.extra.day === '2026-11-16'));
 });
+
+test('märkäruoat: viivakoodi löytää kissan ja koiran märkäruoan', () => {
+  const foods = JSON.parse(require('node:fs').readFileSync(require('node:path').join(__dirname, '../www/ruoat.json'), 'utf8')), f = c => { const r = L.byEan(foods, c); return r && [r[1], r[3], r[4], r[5]]; };
+  assert.deepEqual(f('6438554009004'), ['PrimaCat', 'c', 'marka', 82]); assert.deepEqual(f('8410136051289'), ['Cesar', 'k', 'marka', 91]); assert.deepEqual(f('6430062465884'), ['Hau-Hau', 'k', 'marka', 76]);
+  assert.ok(foods.filter(r => r[4] === 'marka' && r[3] === 'c').length >= 25); assert.ok(foods.filter(r => r[4] === 'marka').every(r => r[5] >= 40 && r[5] <= 200));
+});
