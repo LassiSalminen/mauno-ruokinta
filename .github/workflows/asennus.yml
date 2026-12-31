@@ -1,0 +1,24 @@
+# Testiversio asennettavaksi puhelimeen: testatun ajon APK luonnokseksi, jonka näkee vain repon omistaja.
+# Käyttö: kirjoita läpi menneen Kauppaversio-ajon numero tiedostoon .github/asennus.txt ja työnnä.
+name: Asennuspaketti
+on:
+  push:
+    branches: [kauppaversio]
+    paths: [.github/asennus.txt]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  paketti:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          RUN=$(tr -cd 0-9 < .github/asennus.txt)
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/$RUN -q .conclusion)" = success
+          gh run download "$RUN" -n mauno-android -D paketti
+          cp "$(find paketti -name '*.apk' | head -1)" Nomps.apk
+          gh release delete testiversio --yes || true
+          gh release create testiversio Nomps.apk --draft --title "Nomps testiversio" --notes "Ajo $RUN"
