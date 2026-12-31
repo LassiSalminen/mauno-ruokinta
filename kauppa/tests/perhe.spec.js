@@ -13,8 +13,11 @@ test('perhejako kahdella puhelimella', async ({ browser }, info) => {
   await a.fill('[name=name]', 'Mauno'); await a.fill('[name=kg]', '12,5'); for (let i = 0; i < 3; i++) await a.click('#next');
   await meal(a, 0).click(); await a.click('.card [data-act=invite]'); await a.screenshot({ path: 'kuvat/5-kutsu.png' }); await a.fill('[name=me]', 'Lassi'); await a.click('#modalForm .pri');
   await expect(a.locator('#modalTitle')).toHaveText('Kutsu on valmis'); await a.click('#modalForm .pri'); const link = (await a.evaluate(() => window.shared)).match(/https:\S+/)[0];
-  await b.click('#joinBtn'); await b.fill('[name=link]', link); await b.fill('[name=me]', 'Annika'); await b.click('#modalForm .pri');
+  // Vanha kutsu ja katkennut verkko eivät hukkaa kirjoitettua, ja koko viestin voi liittää
+  await expect(a.locator('#toastTxt')).toContainText('on liittynyt'); await b.click('#joinBtn'); await b.fill('[name=link]', link.slice(0, -4) + 'zzzz'); await b.fill('[name=me]', 'Annika'); await b.click('#modalForm .pri'); await expect(b.locator('#toastTxt')).toContainText('vanhentunut'); await expect(b.locator('[name=me]')).toHaveValue('Annika');
+  await b.fill('[name=link]', `Moi! ${link} Liity tästä.`); b.net = false; await b.click('#modalForm .pri'); await expect(b.locator('#toastTxt')).toContainText('Ei yhteyttä'); await expect(b.locator('#modal')).toBeVisible(); b.net = true; await b.click('#modalForm .pri');
   await expect(b.locator('h1')).toHaveText('Mauno'); await expect(meal(b, 0)).toContainText('Lassi');
+  await wake(a); await expect(a.locator('#toastTxt')).toContainText('Annika liittyi perheeseen');
   // Annika antaa iltaruoan, Lassi näkee
   await meal(b, 1).click(); await expect(meal(b, 1)).toContainText('sinä'); await b.waitForTimeout(1200); await wake(a); await expect(meal(a, 1)).toContainText('Annika'); await a.screenshot({ path: 'kuvat/6-perhe.png' });
   // Kumoaminen kulkee

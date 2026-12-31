@@ -3,7 +3,7 @@ const NOON = new Date('2026-11-16T12:00:00+02:00');
 test.beforeEach(async ({ page }) => { page.errors = []; page.on('pageerror', e => page.errors.push(e.message)); page.on('console', m => { if (m.type() === 'error' && !/favicon/.test(m.location().url)) page.errors.push(m.text()); }); await page.clock.install({ time: NOON }); page.sent = []; await page.route('https://mauno.tahto.supply/**', r => { const q = r.request(); page.sent.push(`${q.method()} ${new URL(q.url()).pathname} ${q.postData() || ''}`); return q.url().endsWith('/ruoat') ? r.fulfill({ json: page.rows || [], headers: { 'access-control-allow-origin': '*' } }) : q.method() === 'OPTIONS' ? r.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } }) : r.fulfill({ json: { id: 'abcdefabcdefabcd' }, headers: { 'access-control-allow-origin': '*' } }); }); });
 test.afterEach(async ({ page }) => { expect(page.errors).toEqual([]); });
 async function start(page) {
-  await page.goto('./'); await expect(page.locator('#next')).toBeDisabled();
+  await page.goto('./'); await expect(page.locator('#miss')).toBeEmpty();
   await page.fill('[name=name]', 'Mauno'); await page.fill('[name=kg]', '12,5'); await page.click('#next');
   await page.click('summary'); await page.click('[data-v=kcalkg]'); await page.fill('[name=kcal]', '3640'); await page.click('#next');
   await page.click('[data-chips=mode] [data-v=g]'); await expect(page.locator('[name=dayG]')).toHaveValue('175'); await page.click('#next');
@@ -29,8 +29,8 @@ test('ruokapakkaus vähenee ja varoittaa', async ({ page }) => {
 });
 test('pennulle ei ehdoteta määrää', async ({ page }) => {
   await page.goto('./'); await page.fill('[name=name]', 'Pikku'); await page.click('[data-v=pentu]'); await expect(page.locator('[name=name]')).toHaveValue('Pikku'); await page.fill('[name=kg]', '3'); await page.click('#next'); await page.click('#next');
-  await page.click('[data-chips=mode] [data-v=g]'); await expect(page.locator('#next')).toBeDisabled(); await expect(page.locator('.mrow')).toHaveCount(3);
-  await page.fill('[name=dayG]', '100'); await expect(page.locator('[name=g2]')).toHaveValue('34'); await expect(page.locator('#next')).toBeEnabled();
+  await page.click('[data-chips=mode] [data-v=g]'); await page.click('#next'); await expect(page.locator('#miss')).toContainText('montako grammaa'); await expect(page.locator('[name=dayG]')).toBeFocused(); await expect(page.locator('.mrow')).toHaveCount(3);
+  await page.fill('[name=dayG]', '100'); await expect(page.locator('[name=g2]')).toHaveValue('34'); await expect(page.locator('#miss')).toBeEmpty();
 });
 test('asetusten muutos ei hävitä kirjauksia; omaa määrää ei lasketa yli', async ({ page }) => {
   await start(page); await page.click('[data-meal="0"]'); await page.click('[data-go=settings]'); await page.fill('[name=kg]', '14'); await expect(page.locator('[name=dayG]')).toHaveValue('175');
@@ -55,7 +55,7 @@ test('kuvakaappaukset ja leveys 320 px', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 }); for (const v of ['settings', 'home']) { await page.click(`[data-go=${v}]`); expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320); }
 });
 test('testaajien löydökset: historia, puuttuva tieto ja ateriamäärän vaihto kesken päivän', async ({ page }) => {
-  await page.goto('./'); await expect(page.locator('#miss')).toHaveText('Kirjoita koiran nimi ja paino.'); await page.fill('[name=name]', 'Helmi'); await expect(page.locator('#miss')).toHaveText('Kirjoita koiran paino kiloina.'); await page.fill('[name=kg]', '500'); await expect(page.locator('#miss')).toContainText('enintään 120 kg'); await page.screenshot({ path: 'kuvat/8-puuttuu.png' });
+  await page.goto('./'); await expect(page.locator('#miss')).toBeEmpty(); await page.click('#next'); await expect(page.locator('#miss')).toHaveText('Kirjoita koiran nimi ja paino.'); await expect(page.locator('[name=name]')).toBeFocused(); await page.fill('[name=name]', 'Helmi'); await expect(page.locator('#miss')).toHaveText('Kirjoita koiran paino kiloina.'); await page.fill('[name=kg]', '500'); await expect(page.locator('#miss')).toContainText('enintään 120 kg'); await page.screenshot({ path: 'kuvat/8-puuttuu.png' });
   await page.fill('[name=kg]', '6'); await expect(page.locator('#miss')).toBeEmpty(); await page.click('#next'); await page.click('#next'); await page.click('[data-chips=mode] [data-v=g]'); await page.fill('[name=dayG]', '100'); await page.click('#next');
   await expect(page.locator('.week b.off')).toHaveCount(6); await expect(page.locator('.week')).toContainText('0/2');
   await page.click('[data-meal="0"]'); await page.click('[data-go=settings]'); await page.click('[data-chips=n] [data-v="3"]'); await expect(page.locator('[name=time0]')).toHaveValue('07:30'); await page.click('#ok');
@@ -127,7 +127,7 @@ test('mittakuppi: pentu pääsee alkuun, ja märkäruoka on grammoina', async ({
 
 test('ruokaa ei löydy: päivän määrä tulee pussin ohjeesta', async ({ page }) => {
   await page.goto('./'); await page.fill('[name=name]', 'Musti'); await page.fill('[name=kg]', '12,5'); await page.click('#next'); await expect(page.locator('[name=guide]')).toHaveCount(0);
-  await page.fill('[name=q]', 'Outo merkki'); await page.click('[data-nofood]'); await page.fill('[name=guide]', '3'); await expect(page.locator('#next')).toBeDisabled(); await expect(page.locator('#miss')).toContainText('pussin ohje'); await page.fill('[name=guide]', '181'); await page.screenshot({ path: 'kuvat/28-pussin-ohje.png', fullPage: true });
+  await page.fill('[name=q]', 'Outo merkki'); await page.click('[data-nofood]'); await page.fill('[name=guide]', '3'); await page.click('#next'); await expect(page.locator('[name=guide]')).toBeFocused(); await expect(page.locator('#miss')).toContainText('pussin ohje'); await page.fill('[name=guide]', '181'); await page.screenshot({ path: 'kuvat/28-pussin-ohje.png', fullPage: true });
   await page.setViewportSize({ width: 320, height: 640 }); expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320); await page.setViewportSize({ width: 390, height: 844 });
   await page.click('#next'); await expect(page.locator('[name=dayG]')).toHaveValue('181'); await expect(page.locator('#dayNote')).toContainText('Pussin ohje on 181 g'); await page.screenshot({ path: 'kuvat/29-ohje-maara.png', fullPage: true }); await page.click('#next');
   await expect(page.locator('main')).toContainText('0 / 181 g'); await page.reload(); await page.click('[data-go=settings]'); await expect(page.locator('[name=guide]')).toHaveValue('181'); await page.fill('[name=guide]', '200'); await expect(page.locator('[name=dayG]')).toHaveValue('200');
@@ -143,7 +143,7 @@ test('muistutukset valitaan puhelimittain', async ({ page }) => {
 });
 
 test('uusi käyttäjä: vanhoja aterioita ei moitita, muutokset säilyvät takaisin-napilla ja ruoan loppuminen yhdellä lomakkeella', async ({ page }) => {
-  await page.clock.setFixedTime(new Date(2026, 10, 16, 20, 0)); await page.goto('./'); await expect(page.locator('main')).toContainText('onko lemmikki jo syönyt'); await page.fill('[name=name]', 'Musti'); await page.fill('[name=kg]', '20'); await page.click('#next'); await expect(page.locator('main')).toContainText('myös myöhemmin'); await page.click('#next');
+  await page.clock.setFixedTime(new Date(2026, 10, 16, 20, 0)); await page.goto('./'); await expect(page.locator('main')).toContainText('onko lemmikki jo syönyt'); await page.fill('[name=name]', 'Musti'); await page.fill('[name=kg]', '20'); await page.click('#next'); await expect(page.locator('main')).toContainText('lisätä sen myöhemmin'); await page.click('#next');
   await expect(page.locator('#cupEst')).toContainText('noin 245 g päivässä'); await page.screenshot({ path: 'kuvat/32-kupit.png' }); await page.click('#next'); await expect(page.locator('main')).not.toContainText('ei vielä kirjattu'); await expect(page.locator('main')).toContainText('Huomenna uusi päivä');
   await page.click('[data-act=cup]'); await page.fill('[name=cup]', '100'); await page.fill('#modalForm [name=kg]', '12'); await page.click('#modalForm .pri'); await expect(page.locator('main')).toContainText('noin 60 päivää');
   await page.click('[data-go=settings]'); await page.fill('[name=kg]', '21'); await page.click('[data-go=home]'); await expect(page.locator('#toastTxt')).toContainText('Muutokset tallennettu'); await page.reload(); await page.click('[data-go=settings]'); await expect(page.locator('[name=kg]')).toHaveValue('21');
@@ -169,4 +169,10 @@ test('Premium-lukot, kun kauppa on auki: ilmaisessa yksi lemmikki, 30 päivää 
 test('paino: punnitus piirtää käyrän ja säilyy', async ({ page }) => {
   await page.clock.setFixedTime(new Date(2026, 10, 16, 12, 0)); await quick(page); await page.clock.setFixedTime(new Date(2026, 11, 16, 12, 0)); await page.reload(); await page.click('[data-go=history]'); await page.click('[data-act=weigh]'); await page.fill('#modalForm [name=kg]', '14'); await page.click('#modalForm .pri'); await expect(page.locator('#toastTxt')).toContainText('Tarkista ruoan määrä'); await expect(page.locator('svg')).toBeVisible(); await page.screenshot({ path: 'kuvat/35-paino.png' });
   await page.clock.setFixedTime(new Date(2026, 11, 20, 12, 0)); await page.reload(); await page.click('[data-go=settings]'); await expect(page.locator('[name=kg]')).toHaveValue('14'); await page.fill('[name=kg]', '13,5'); await page.click('#ok'); await page.click('[data-go=history]'); await expect(page.locator('circle')).toHaveCount(3); await expect(page.locator('main')).toContainText('20.12. 13,5 kg');
+});
+
+test('pieni puhelin ja hidas verkko: Jatka näkyy aina, ruokalista tulee heti ja vihje pysyy ensimmäiseen ruokaan', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 }); await page.route('https://mauno.tahto.supply/**', () => {}); await page.goto('./'); const next = page.locator('#next'); await expect(page.locator('#joinBtn')).toBeInViewport({ ratio: 1 });
+  await expect(next).toBeInViewport({ ratio: 1 }); await page.fill('[name=name]', 'Musti'); await page.fill('[name=kg]', '12,5'); await next.click(); await expect(page.locator('[data-brand]').first()).toBeVisible({ timeout: 2000 }); await expect(next).toBeInViewport({ ratio: 1 }); await page.screenshot({ path: 'kuvat/40-pieni-ruoka.png' });
+  await next.click(); await expect(next).toBeInViewport({ ratio: 1 }); await next.click(); const hint = page.getByText('Paina ateriaa, kun olet antanut ruoan.'); await expect(hint).toBeVisible(); await page.locator('[data-meal="0"]').click(); await expect(hint).toHaveCount(0);
 });
