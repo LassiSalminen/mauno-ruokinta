@@ -10,6 +10,9 @@ const shot = n => d.screenshot({ path: `laite/${n}.png` });
 await d.shell('settings put global hide_error_dialogs 1'); await d.shell('am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS');
 await d.shell(`pm grant ${PKG} android.permission.POST_NOTIFICATIONS`);
 let p = await open(); p.setDefaultTimeout(30000);
+// Emulaattorin kieli on englanti: ensin tarkistetaan se, sitten testi jatkuu suomeksi
+assert.equal(await p.evaluate(() => document.documentElement.lang), 'en', 'kieli tulee puhelimesta');
+await p.evaluate(() => { localStorage.setItem('kieli', 'fi'); location.reload(); }); await p.waitForSelector('html[lang=fi] [name=name]'); await p.waitForTimeout(1000);
 await p.fill('[name=name]', 'Mauno'); await p.fill('[name=kg]', '12,5'); await shot('1-koira'); await p.click('#next');
 await p.click('[data-v=raaka]'); await shot('2-ruoka'); await p.click('#next'); await shot('3-ateriat'); await p.click('#next');
 await p.click('[data-meal="0"]'); await p.waitForTimeout(2000); await shot('4-etusivu');

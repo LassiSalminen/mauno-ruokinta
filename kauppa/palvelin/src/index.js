@@ -86,9 +86,23 @@ const API = {
 const isJson = s => { try { JSON.parse(s); return true; } catch { return false; } };
 const wipe = (db, f) => ['items', 'invites', 'members'].map(t => db.prepare(`DELETE FROM ${t} WHERE family = ?`).bind(f)).concat(db.prepare('DELETE FROM families WHERE id = ?').bind(f));
 
-const page = (title, body, script = '') => new Response(`<!DOCTYPE html><html lang="fi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${title}</title>
+const page = (title, body, script = '', lang = 'fi') => new Response(`<!DOCTYPE html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${title}</title>
 <style>body{font:18px/1.6 system-ui,sans-serif;max-width:560px;margin:0 auto;padding:40px 20px;color:#2b2620;background:#e6e0d6}h1{line-height:1.2}a.b{display:block;text-align:center;background:#3a332b;color:#fff;text-decoration:none;font-weight:800;border-radius:14px;padding:16px;margin:24px 0}</style></head><body>${body}<p style="color:#5f574d;font-size:15px;margin-top:40px"><b>Nomps</b> by <b>Concentric</b></p>${script}</body></html>`,
   { headers: { 'content-type': 'text/html; charset=utf-8', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY' } });
+
+/** Kutsusivu puhelimen kielellä: otsikko, tervetuloa, selitys, kohdat 1 ja 2, nappi, ohje kun nappi ei toimi (2), kopiointi (3), voimassaolo. */
+const INVITE = {
+  fi: ['Kutsu perheeseen', 'Tervetuloa mukaan', 'Näet Nomps-sovelluksesta, onko ruoka jo annettu ja kuka sen antoi.', 'Asenna Nomps tähän puhelimeen, jos sitä ei vielä ole.', 'Tule takaisin tälle sivulle ja paina nappia.', 'Avaa Nomps ja liity', 'Eikö nappi tee mitään?', 'Silloin Nomps ei ole vielä tässä puhelimessa. Asenna se ensin. Voit myös kopioida kutsun ja liittää sen Nompsissa kohtaan ”Sain kutsun perheeltä”.', 'Kopioi kutsu', 'Kopioitu', 'Kopioi osoite selaimen osoiteriviltä', 'Kutsu toimii viikon ja yhdelle puhelimelle.'],
+  en: ['Family invitation', 'Welcome', 'Nomps shows whether the pet has been fed and who did it.', 'Install Nomps on this phone if you don’t have it yet.', 'Come back to this page and press the button.', 'Open Nomps and join', 'Nothing happens?', 'Nomps isn’t on this phone yet. Install it first. You can also copy the invitation and paste it in Nomps under “I got an invite from my family”.', 'Copy invitation', 'Copied', 'Copy the address from the browser’s address bar', 'The invitation works for one week and one phone.'],
+  sv: ['Inbjudan till familjen', 'Välkommen', 'I Nomps ser du om djuret redan har fått mat och vem som gav den.', 'Installera Nomps på den här telefonen om du inte redan har appen.', 'Kom tillbaka till den här sidan och tryck på knappen.', 'Öppna Nomps och gå med', 'Händer ingenting?', 'Då finns Nomps inte på telefonen än. Installera appen först. Du kan också kopiera inbjudan och klistra in den i Nomps under ”Jag har fått en inbjudan”.', 'Kopiera inbjudan', 'Kopierad', 'Kopiera adressen från webbläsarens adressfält', 'Inbjudan gäller i en vecka och för en telefon.'],
+  nb: ['Invitasjon til familien', 'Velkommen', 'I Nomps ser du om dyret allerede har fått mat, og hvem som ga den.', 'Installer Nomps på denne telefonen hvis du ikke har appen ennå.', 'Kom tilbake til denne siden og trykk på knappen.', 'Åpne Nomps og bli med', 'Skjer det ingenting?', 'Da er ikke Nomps på telefonen ennå. Installer appen først. Du kan også kopiere invitasjonen og lime den inn i Nomps under «Jeg har fått en invitasjon».', 'Kopier invitasjonen', 'Kopiert', 'Kopier adressen fra adressefeltet i nettleseren', 'Invitasjonen gjelder i én uke og for én telefon.'],
+  da: ['Invitation til familien', 'Velkommen', 'I Nomps kan du se, om dyret allerede har fået mad, og hvem der gav den.', 'Installer Nomps på denne telefon, hvis du ikke har appen endnu.', 'Kom tilbage til denne side, og tryk på knappen.', 'Åbn Nomps, og vær med', 'Sker der ikke noget?', 'Så er Nomps ikke på telefonen endnu. Installer appen først. Du kan også kopiere invitationen og indsætte den i Nomps under “Jeg har fået en invitation”.', 'Kopiér invitationen', 'Kopieret', 'Kopiér adressen fra browserens adressefelt', 'Invitationen gælder i en uge og til én telefon.'],
+};
+const langOf = h => h.toLowerCase().split(',').map(x => x.trim().slice(0, 2)).map(x => x === 'no' || x === 'nn' ? 'nb' : x).find(x => Object.hasOwn(INVITE, x)) || (h ? 'en' : 'fi');
+const invite = (code, header) => {
+  const l = langOf(header), t = INVITE[l];
+  return page(`${t[0]} – Nomps`, `<h1>${t[1]} 🐾</h1><p>${t[2]}</p><p><b>1.</b> ${t[3]}<br><b>2.</b> ${t[4]}</p><a class="b" href="com.maunoapp.koira://k/${code}">${t[5]}</a><p><b>${t[6]}</b> ${t[7]}</p><button id="c" style="font:inherit;font-weight:700;width:100%;min-height:52px;border:2px solid #d0c8bb;border-radius:14px;background:none;color:inherit">${t[8]}</button><p>${t[11]}</p>`, `<script>c.onclick=()=>navigator.clipboard.writeText(location.href).then(()=>{c.textContent=${JSON.stringify(t[9])}},()=>{c.textContent=${JSON.stringify(t[10])}})</script>`, l);
+};
 
 export default {
   async fetch(req, env, ctx) {
@@ -100,7 +114,7 @@ export default {
     }
     if (req.method === 'GET') {
       if (url.pathname === '/ruoat') return Response.json(await list(env.DB), { headers: { ...CORS, 'cache-control': 'public, max-age=3600' } });
-      if (inv) return page('Kutsu perheeseen – Nomps', `<h1>Tervetuloa mukaan 🐾</h1><p>Näet Nomps-sovelluksesta, onko ruoka jo annettu ja kuka sen antoi.</p><p><b>1.</b> Asenna Nomps tähän puhelimeen, jos sitä ei vielä ole.<br><b>2.</b> Tule takaisin tälle sivulle ja paina nappia.</p><a class="b" href="com.maunoapp.koira://k/${inv[1]}">Avaa Nomps ja liity</a><p><b>Eikö nappi tee mitään?</b> Silloin Nomps ei ole vielä tässä puhelimessa. Asenna se ensin. Voit myös kopioida kutsun ja liittää sen Nompsissa kohtaan ”Sain kutsun perheeltä”.</p><button id="c" style="font:inherit;font-weight:700;width:100%;min-height:52px;border:2px solid #d0c8bb;border-radius:14px;background:none;color:inherit">Kopioi kutsu</button><p>Kutsu toimii viikon ja yhdelle puhelimelle.</p>`, `<script>c.onclick=()=>navigator.clipboard.writeText(location.href).then(()=>{c.textContent='Kopioitu'},()=>{c.textContent='Kopioi osoite selaimen osoiteriviltä'})</script>`);
+      if (inv) return invite(inv[1], req.headers.get('accept-language') || '');
       if (Object.hasOwn(PAGES, url.pathname)) return new Response(PAGES[url.pathname], { headers: { 'content-type': 'text/html; charset=utf-8' } });
       return new Response('Nomps', { status: url.pathname === '/' ? 200 : 404 });
     }

@@ -2,14 +2,15 @@
  * Sama tiedosto toimii selaimessa (window.Logic) ja Node-testeissä (require). */
 (function (root) {
   'use strict';
+  const { T, LANG, SEP } = typeof module !== 'undefined' && module.exports ? require('./kielet.js') : root.Kielet;
   const DAY = 864e5;
   const MEAL_TIMES = { 1: ['08:00'], 2: ['07:30', '17:00'], 3: ['07:00', '12:30', '17:30'], 4: ['07:00', '11:00', '15:00', '19:00'] };
-  const MEAL_NAMES = { 1: ['Ruoka'], 2: ['Aamuruoka', 'Iltaruoka'], 3: ['Aamuruoka', 'Päiväruoka', 'Iltaruoka'], 4: ['Aamuruoka', 'Lounas', 'Välipala', 'Iltaruoka'] };
+  const MEAL_NAMES = { 1: [T('Ruoka')], 2: [T('Aamuruoka'), T('Iltaruoka')], 3: [T('Aamuruoka'), T('Päiväruoka'), T('Iltaruoka')], 4: [T('Aamuruoka'), T('Lounas'), T('Välipala'), T('Iltaruoka')] };
   /* Tyypilliset energiamäärät (kcal / 100 g), kun käyttäjä ei tiedä pakkauksen arvoa. */
   const TYPES = {
-    kuiva: { ic: '🥣', name: 'Kuivaruoka', gen: 'kuivaruokaa', kcal: 370 },
-    marka: { ic: '🥫', name: 'Märkäruoka', gen: 'märkäruokaa', kcal: 90 },
-    raaka: { ic: '🥩', name: 'Raakaruoka', gen: 'raakaruokaa', kcal: 170 },
+    kuiva: { ic: '🥣', name: T('Kuivaruoka'), kcal: 370 },
+    marka: { ic: '🥫', name: T('Märkäruoka'), kcal: 90 },
+    raaka: { ic: '🥩', name: T('Raakaruoka'), kcal: 170 },
   };
   const THAW_HOUR = 19, STOCK_HOUR = 10, MAX_NOTIF = 60; // iOS sallii 64 odottavaa ilmoitusta
 
@@ -48,9 +49,9 @@
   function splitDay(dayG, n) {
     const each = Math.floor(dayG / n), out = Array(n).fill(each); out[n - 1] += dayG - each * n; return out;
   }
-  /** Ruokahaku. Rivi: [ean, merkki, nimi, k|c, laji, kcal/100 g, arvio, puuttuvan tunnus]. Sanat saavat olla missä järjestyksessä tahansa. */
+  /** Ruokahaku. Rivi: [ean, merkki, nimi, k|c, laji, kcal/100 g, arvio, puuttuvan tunnus, maa]. Sanat saavat olla missä järjestyksessä tahansa. */
   const plain = s => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f'’&]/g, '').replace(/[^a-z0-9+]+/g, ' ').trim();
-  const foodFrom = r => ({ type: r[4], name: `${r[1]} ${r[2]}`, kcal100: r[5], dl: null });
+  const foodFrom = r => ({ type: r[4], name: `${r[1]} ${r[2]}`, kcal100: r[5], dl: null, ...(r[6] && { est: 1 }) });
   function findFoods(rows, q, dog, max = 6) {
     const w = plain(q).split(' ').filter(Boolean), kind = isCat(dog) ? 'c' : 'k', seen = new Set(); if (!w.length) return [];
     return rows.filter(r => { if (r[3] !== kind) return false; const t = ` ${plain(`${r[1]} ${r[2]}`)}`, k = r.slice(1, 6).join('|'); if (seen.has(k) || !w.every(x => t.includes(` ${x}`) || (x.length > 3 && t.includes(x)))) return false; seen.add(k); return true; }).slice(0, max);
@@ -62,7 +63,7 @@
   const CUPS = [0.25, 0.5, 0.75, 1, 1.5, 2, 2.5, 3, 3.5, 4, 5, 6, 7, 8, 9, 10], CUP_G = 100;
   const isCup = s => s.meals.some(m => m.cups), isEst = s => isCup(s) && !s.food.cup, cupsG = (food, n) => Math.max(1, Math.round(n * (food.cup || CUP_G)));
   const cupsDay = s => s.meals.reduce((a, m) => a + (m.cups || 0), 0);
-  const cupTxt = n => { const w = Math.floor(n), f = { 0.25: '¼', 0.5: '½', 0.75: '¾' }[n - w]; return `${n === w ? w : f ? `${w || ''}${f}` : String(Math.round(n * 100) / 100).replace('.', ',')} ${n === 1 ? 'kuppi' : 'kuppia'}`; };
+  const cupTxt = n => { const w = Math.floor(n), f = { 0.25: '¼', 0.5: '½', 0.75: '¾' }[n - w]; const x = n === w ? w : f ? `${w || ''}${f}` : String(Math.round(n * 100) / 100).replace('.', LANG === 'en' ? '.' : ','); return n === 1 || (LANG === 'en' && n < 1) ? T('{0} kuppi', x) : T('{0} kuppia', x); };
   /** Kirjattava määrä: kuppeina tai grammoina. */
   const cupPortion = (s, n) => ({ g: cupsG(s.food, n), cups: n, ...(!s.food.cup && { est: 1 }) });
   const portion = (s, i, day) => s.meals[i].cups ? cupPortion(s, s.meals[i].cups) : { g: mealG(s.meals[i], day) };
@@ -74,7 +75,7 @@
     const per = isCup(p) ? p.food.cup : was && dayG(p) / was; if (!per) return p;
     p.feeds = p.feeds.map(f => { if (!f.est) return f; const { est, ...x } = f; return { ...x, g: Math.max(1, Math.round(f.cups * per)) }; }); return p;
   }
-  const mealName = (s, i) => (MEAL_NAMES[s.meals.length] || [])[i] || 'Ruoka';
+  const mealName = (s, i) => (MEAL_NAMES[s.meals.length] || [])[i] || T('Ruoka');
   const feedsOf = (s, day) => s.feeds.filter(f => f.day === day);
   const givenG = (s, day) => feedsOf(s, day).reduce((a, f) => a + f.g, 0);
   const doneFeed = (s, day, slot) => s.feeds.find(f => f.day === day && f.slot === slot) || null;
@@ -127,8 +128,8 @@
       return x.id === holder && next ? { ...y, stock: next } : y; }) };
   }
   /* Hoito: lääkkeet, madotus, rokotukset ja kynnet. `next` = seuraava päivä (tyhjä, kun kerta-asia on tehty), `last` = viimeksi tehty. */
-  const CARE = { laake: { ic: '💊', name: 'Lääke', done: 'annettu', every: '1d' }, mato: { ic: '🪱', name: 'Madotus', done: 'annettu', every: '3m' }, rokote: { ic: '💉', name: 'Rokotus', done: 'annettu', every: '1y' }, kynnet: { ic: '✂️', name: 'Kynsien leikkuu', done: 'tehty', every: '1m' }, muu: { ic: '📌', name: 'Muu hoito', done: 'tehty', every: '' } };
-  const EVERY = { '': 'Ei toistu', '1d': 'Joka päivä', '7d': 'Joka viikko', '14d': 'Kahden viikon välein', '1m': 'Kuukausittain', '3m': '3 kuukauden välein', '6m': 'Puolen vuoden välein', '1y': 'Vuosittain', '3y': '3 vuoden välein' };
+  const CARE = { laake: { ic: '💊', name: T('Lääke'), done: 'annettu', every: '1d' }, mato: { ic: '🪱', name: T('Madotus'), done: 'annettu', every: '3m' }, rokote: { ic: '💉', name: T('Rokotus'), done: 'annettu', every: '1y' }, kynnet: { ic: '✂️', name: T('Kynsien leikkuu'), done: 'tehty', every: '1m' }, muu: { ic: '📌', name: T('Muu hoito'), done: 'tehty', every: '' } };
+  const EVERY = { '': T('Ei toistu'), '1d': T('Joka päivä'), '7d': T('Joka viikko'), '14d': T('Kahden viikon välein'), '1m': T('Kuukausittain'), '3m': T('3 kuukauden välein'), '6m': T('Puolen vuoden välein'), '1y': T('Vuosittain'), '3y': T('3 vuoden välein') };
   const noon = day => { const [y, m, d] = day.split('-').map(Number); return new Date(y, m - 1, d, 12).getTime(); };
   /** Seuraava päivä. Kuun viimeinen päivä ei valu seuraavaan kuuhun (31.1. + 1 kk = 28.2.). */
   function careNext(day, every) {
@@ -150,10 +151,13 @@
     const [y, mo, d] = day.split('-').map(Number), [h, mm] = m.time.split(':').map(Number);
     return { slot, ...portion(s, slot, day), day, t: day === ymd(now) ? now : new Date(y, mo - 1, d, h, mm).getTime() };
   }
+  /** Widgetin ja perheen push-ilmoitusten tekstit, koska ne kootaan puhelimessa ilman tätä koodia. Suomi on niissä valmiina. */
+  const NATIVE = { sep: SEP, at: T('{0} klo {1}'), all: T('Kaikki ruoat annettu tänään'), given: T('{0} annettu'), count: T('Annettu {0}/{1}'), fed: T('{0} antoi: {1} klo {2}'), undo: T('{0} perui kirjauksen: {1}'),
+    did: T('{0} merkitsi tehdyksi: {1} klo {2}'), extra: T('lisäannos'), cups: T('{0} kuppia'), channel: T('Perheen kirjaukset'), care: Object.fromEntries(Object.entries(CARE).map(([k, c]) => [k, c.name.toLowerCase()])) };
   /** Kotinäytön widgetin tiedot: vain tämän päivän ateriat. `who` antaa kirjaajan nimen. */
   function widget(S, now, who = () => '') {
     const day = ymd(now);
-    return { day, ...(!wants(S, 'news') && { news: false }), pets: S.pets.map(s => { const done = {};
+    return { day, ...(!wants(S, 'news') && { news: false }), ...(LANG !== 'fi' && { l: NATIVE }), pets: S.pets.map(s => { const done = {};
       s.meals.forEach((_, i) => { const f = doneFeed(s, day, i); if (!f) return; const d = new Date(f.t), w = who(f); done[i] = `${pad(d.getHours())}.${pad(d.getMinutes())}${w ? ` ${w}` : ''}`; });
       return { id: s.id, dog: s.dog.name, kind: isCat(s.dog) ? 'kissa' : 'koira', meals: s.meals.map((m, i) => ({ name: mealName(s, i), time: m.time.replace(':', '.') })), done }; }) };
   }
@@ -166,7 +170,7 @@
   const lateId = (t, i, pet) => notifId(t + LATE_MIN * 6e4, 'l' + i, pet);
   /** Punnitukset ovat lemmikin tiedoissa muodossa [[päivä, kg], …]: yksi päivää kohti, enintään 60. */
   const addWeight = (dog, day, kg) => ({ ...dog, kg, w: (dog.w || []).filter(x => x[0] !== day).concat([[day, kg]]).sort((a, b) => a[0] < b[0] ? -1 : 1).slice(-60) });
-  const list = a => a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} ja ${a.at(-1)}`;
+  const list = a => a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} ${T('ja')} ${a.at(-1)}`;
   /** Tulevat puhelimen ilmoitukset. Jo annetuista aterioista ei muistuteta. Kun lemmikkejä on paljon, lähimmät mahtuvat mukaan. */
   function notifications(S, now) {
     const out = [], late = [], low = [], care = [];
@@ -176,19 +180,19 @@
         const day = ymd(at(now, d, 12, 0));
         s.meals.forEach((m, i) => { const g = mealG(m, day); if (doneFeed(s, day, i) || !g) return; const [h, mm] = m.time.split(':').map(Number);
           const extra = { day, slot: i, pet: s.id };
-          if (wants(S, 'late') && d < 7) add(late, at(now, d, h, mm) + LATE_MIN * 6e4, 'l' + i, `❓ Onko ${mealName(s, i).toLowerCase()} annettu? Sitä ei ole vielä kirjattu.`, extra);
+          if (wants(S, 'late') && d < 7) add(late, at(now, d, h, mm) + LATE_MIN * 6e4, 'l' + i, T('❓ Onko {0} annettu? Sitä ei ole vielä kirjattu.', mealName(s, i).toLowerCase()), extra);
           if (wants(S, 'meal')) add(out, at(now, d, h, mm), i, `${TYPES[s.food.type].ic} ${mealName(s, i)}: ${m.cups ? cupTxt(m.cups) : `${g} g`}`, extra); });
-        if (wants(S, 'meal') && s.food.type === 'raaka' && s.thaw) add(out, at(now, d, THAW_HOUR, 0), 5, `🧊 Ota huomisen ruoka sulamaan: ${dayG(s)} g`);
+        if (wants(S, 'meal') && s.food.type === 'raaka' && s.thaw) add(out, at(now, d, THAW_HOUR, 0), 5, T('🧊 Ota huomisen ruoka sulamaan: {0} g', dayG(s)));
       }
       if (wants(S, 'care')) for (const c of s.care || []) if (c.next) {
         // Myöhässä olevasta muistutetaan kolmena päivänä, päivittäisestä kahden viikon ajan eteenpäin.
         const first = c.next > ymd(now) ? noon(c.next) : now, [h, m] = c.time.split(':').map(Number);
-        for (let d = 0; d < (c.every === '1d' ? 14 : 3); d++) add(care, at(first, d, h, m), 'c' + c.id, `${CARE[c.kind].ic} ${careName(c)}${S.fam ? '. Katso ensin, onko joku jo merkinnyt sen.' : ''}`);
+        for (let d = 0; d < (c.every === '1d' ? 14 : 3); d++) add(care, at(first, d, h, m), 'c' + c.id, `${CARE[c.kind].ic} ${S.fam ? T('{0}. Katso ensin, onko joku jo merkinnyt sen.', careName(c)) : careName(c)}`);
       }
       const st = wants(S, 'stock') && bagOwner(s, S.pets) === s && stock(s, now, S.pets), eats = () => list(eaters(s, S.pets).map(p => p.dog.name));
-      if (st && st.days != null && !st.low) add(low, at(now, st.days - s.warnDays + 1, STOCK_HOUR, 0), 6, `🛒 Ruoka loppuu pian. Jäljellä noin ${s.warnDays - 1} päivää.`, null, eats());
+      if (st && st.days != null && !st.low) add(low, at(now, st.days - s.warnDays + 1, STOCK_HOUR, 0), 6, T('🛒 Ruoka loppuu pian. Jäljellä noin {0} päivää.', s.warnDays - 1), null, eats());
       // Toinen muistutus, kun kauppaan on jo kiire
-      if (st && st.days > 2) add(low, at(now, st.days - 2, STOCK_HOUR, 0), 7, '🛒 Ruokaa on enää noin 2 päiväksi.', null, eats());
+      if (st && st.days > 2) add(low, at(now, st.days - 2, STOCK_HOUR, 0), 7, T('🛒 Ruokaa on enää noin 2 päiväksi.'), null, eats());
     }
     const by = (a, b) => a.at - b.at, few = low.sort(by).slice(0, 10).concat(care.sort(by).slice(0, 20));
     // Ruoka-ajat menevät antamatta jääneiden edelle, mutta lähimmät 8 kysymystä mahtuvat aina.

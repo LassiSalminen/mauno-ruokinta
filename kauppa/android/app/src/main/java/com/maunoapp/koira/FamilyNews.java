@@ -47,11 +47,14 @@ final class FamilyNews {
             JSONObject pet = null;
             for (int i = 0; i < pets.length(); i++) if (pid.equals(pets.getJSONObject(i).optString("id", "0"))) pet = pets.getJSONObject(i);
             if (pet == null) return;
-            String what = "lisäannoksen " + (d.get("cups") == null ? d.get("g") + " g" : "(kuppeja: " + d.get("cups").replace('.', ',') + ")");
+            boolean fi = !s.has("l");
+            String what = fi ? "lisäannoksen " + (d.get("cups") == null ? d.get("g") + " g" : "(kuppeja: " + d.get("cups").replace('.', ',') + ")")
+                : MealWidget.txt(s, "extra", "") + " " + (d.get("cups") == null ? d.get("g") + " g" : "(" + MealWidget.txt(s, "cups", "", d.get("cups")) + ")");
             if (slot >= 0) {
                 if (slot >= pet.getJSONArray("meals").length()) return;
                 JSONObject meal = pet.getJSONArray("meals").getJSONObject(slot);
-                what = meal.getString("name").toLowerCase(Locale.ROOT).replaceAll("ruoka$", "ruoan").replaceAll("lounas$", "lounaan").replaceAll("välipala$", "välipalan");
+                what = meal.getString("name").toLowerCase(Locale.ROOT);
+                if (fi) what = what.replaceAll("ruoka$", "ruoan").replaceAll("lounas$", "lounaan").replaceAll("välipala$", "välipalan");
                 String today = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(new Date());
                 if (today.equals(day)) {
                     if (!today.equals(s.getString("day"))) {
@@ -68,7 +71,7 @@ final class FamilyNews {
                     cancelReminder(c, day, meal.getString("time"), LATE_MIN, "l" + slot, pid);
                 }
             }
-            if (s.optBoolean("news", true)) show(c, pet.getString("dog"), feed ? who + " antoi " + what + " klo " + at : who + " perui kirjauksen: " + what, (pid + day + slot).hashCode());
+            if (s.optBoolean("news", true)) show(c, pet.getString("dog"), feed ? MealWidget.txt(s, "fed", "{0} antoi {1} klo {2}", who, what, MealWidget.clock(s, at)) : MealWidget.txt(s, "undo", "{0} perui kirjauksen: {1}", who, what), channel(s), (pid + day + slot).hashCode());
         } catch (Exception e) {
             android.util.Log.w("Mauno", "perheen ilmoitus", e);
         }
@@ -86,7 +89,9 @@ final class FamilyNews {
             Date at = new Date(Long.parseLong(d.get("at")));
             cancelReminder(c, new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(at), d.get("time").replace(':', '.'), 0, "c" + d.get("id"), pid);
             String kind = d.get("kind"), what = "laake".equals(kind) ? "lääke" : "mato".equals(kind) ? "madotus" : "rokote".equals(kind) ? "rokotus" : "kynnet".equals(kind) ? "kynsien leikkuu" : "muu hoito";
-            if (s.optBoolean("news", true)) show(c, pet.getString("dog"), who + " merkitsi tehdyksi: " + what + " klo " + new SimpleDateFormat("HH.mm", Locale.ROOT).format(at), (pid + "c" + d.get("id")).hashCode());
+            JSONObject l = s.optJSONObject("l"), names = l == null ? null : l.optJSONObject("care");
+            if (names != null) what = names.optString(kind, names.optString("muu", what));
+            if (s.optBoolean("news", true)) show(c, pet.getString("dog"), MealWidget.txt(s, "did", "{0} merkitsi tehdyksi: {1} klo {2}", who, what, MealWidget.clock(s, new SimpleDateFormat("HH.mm", Locale.ROOT).format(at))), channel(s), (pid + "c" + d.get("id")).hashCode());
             return;
         }
     }
@@ -103,9 +108,13 @@ final class FamilyNews {
         NotificationManagerCompat.from(c).cancel(id);
     }
 
-    private static void show(Context c, String title, String text, int id) {
+    private static String channel(JSONObject s) {
+        return MealWidget.txt(s, "channel", "Perheen kirjaukset");
+    }
+
+    private static void show(Context c, String title, String text, String channel, int id) {
         if (android.os.Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(c, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
-        c.getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel(CHANNEL, "Perheen kirjaukset", NotificationManager.IMPORTANCE_DEFAULT));
+        c.getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel(CHANNEL, channel, NotificationManager.IMPORTANCE_DEFAULT));
         PendingIntent open = PendingIntent.getActivity(c, 1, new Intent(Intent.ACTION_MAIN, null, c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE);
         NotificationManagerCompat.from(c).notify("perhe", id, new NotificationCompat.Builder(c, CHANNEL).setSmallIcon(R.drawable.ic_stat_tassu).setColor(0xFF3A332B)
             .setContentTitle(title).setContentText(text).setContentIntent(open).setAutoCancel(true).setVisibility(NotificationCompat.VISIBILITY_PUBLIC).build());

@@ -1,0 +1,6 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="widget_kuvaus">Har dyret fået mad</string>
+    <string name="widget_avaa">Åbn appen, og tilføj et dyr</string>
+    <string name="widget_anna">%s givet</string>
+</resources>

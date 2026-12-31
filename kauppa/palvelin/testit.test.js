@@ -9,6 +9,7 @@ test('perhe, kutsu, yhteinen ateria, poistuminen', async () => {
   const { code } = await call('kutsu', {}, a.token), b = await call('liity', { code, name: 'Annika' }); assert.equal(b.s, 200);
   assert.equal((await call('liity', { code, name: 'Kolmas' })).s, 404, 'kutsu toimii vain kerran');
   assert.match(await (await fetch(`${U}/k/${code}`)).text(), new RegExp(`koira://k/${code}`));
+  for (const [h, l, t] of [['fi-FI,fi;q=0.9', 'fi', 'Kopioi kutsu'], ['sv-SE,sv;q=0.9,en;q=0.8', 'sv', 'Kopiera inbjudan'], ['de-DE', 'en', 'Copy invitation'], ['no', 'nb', 'Kopier invitasjonen'], ['da', 'da', 'Kopiér invitationen']]) { const s = await (await fetch(`${U}/k/${code}`, { headers: { 'accept-language': h } })).text(); assert.ok(s.includes(`<html lang="${l}"`) && s.includes(t) && s.includes(`koira://k/${code}`), l); }
   // Molemmat kirjaavat saman aterian täsmälleen yhtä aikaa
   const k = 'f:2026-11-16:0', [p, q] = await Promise.all([call('sync', { since: 1, push: [x(k, { g: 1 })] }, a.token), call('sync', { since: 1, push: [x(k, { g: 2 })] }, b.token)]);
   assert.equal(p.items.find(i => i.key === k).json, q.items.find(i => i.key === k).json);

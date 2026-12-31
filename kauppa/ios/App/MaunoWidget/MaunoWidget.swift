@@ -4,7 +4,9 @@ import WidgetKit
 private struct Shared: Decodable {
     struct Meal: Decodable { let name: String; let time: String }
     struct Pet: Decodable { let id: String, dog: String, kind: String, meals: [Meal], done: [String: String] }
-    let day: String, pets: [Pet]
+    /// Muu kieli kuin suomi: sovellus tallentaa tekstit. Suomeksi kohtaa ei ole.
+    struct Texts: Decodable { let sep: String?, at: String?, all: String?, given: String?, count: String? }
+    let day: String, pets: [Pet], l: Texts?
 }
 
 struct MealEntry: TimelineEntry {
@@ -12,6 +14,16 @@ struct MealEntry: TimelineEntry {
     var dog = "Nomps", icon = "🐾", line = "Avaa sovellus ja lisää lemmikki", short = "–"
     var next: String?, url: URL?
     var count = 0, total = 1
+    var give = "{0} annettu"
+}
+
+private func fill(_ text: String, _ a: String, _ b: String = "") -> String {
+    text.replacingOccurrences(of: "{0}", with: a).replacingOccurrences(of: "{1}", with: b)
+}
+
+private func clock(_ s: Shared, _ t: String) -> String {
+    guard let sep = s.l?.sep, sep != ".", t.count >= 5 else { return t }
+    return t.prefix(2) + sep + t.dropFirst(3)
 }
 
 private func entry(_ date: Date) -> MealEntry {
@@ -22,11 +34,12 @@ private func entry(_ date: Date) -> MealEntry {
     let day = String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!)
     // Eilisen kirjaukset eivät näy tänään, vaikka sovellusta ei olisi avattu.
     let many = s.pets.count > 1
+    e.give = s.l?.given ?? e.give
     var next: (pet: Shared.Pet, index: Int)?, last: String?
     for pet in s.pets {
         let done = s.day == day ? pet.done : [:]
         for (i, meal) in pet.meals.enumerated() {
-            if let d = done[String(i)] { e.count += 1; last = "✓ \(meal.name) \(d)" }
+            if let d = done[String(i)] { e.count += 1; last = "✓ \(meal.name) \(clock(s, d))" }
             else if next == nil || meal.time < next!.pet.meals[next!.index].time { next = (pet, i) }
         }
     }
@@ -36,11 +49,11 @@ private func entry(_ date: Date) -> MealEntry {
         e.dog = n.pet.dog; e.icon = n.pet.kind == "kissa" ? "🐱" : "🐶"
         e.next = many ? "\(n.pet.dog): \(meal.name.lowercased())" : meal.name
         e.url = URL(string: "com.maunoapp.koira://anna/\(day)/\(n.pet.id)/\(n.index)")
-        e.short = "\(meal.name) klo \(meal.time)"
-        e.line = many ? "Annettu \(e.count)/\(e.total)" : last ?? e.short
+        e.short = fill(s.l?.at ?? "{0} klo {1}", meal.name, clock(s, meal.time))
+        e.line = many ? fill(s.l?.count ?? "Annettu {0}/{1}", String(e.count), String(e.total)) : last ?? e.short
     } else {
         e.dog = s.pets.map(\.dog).joined(separator: ", "); e.icon = many ? "🐾" : s.pets[0].kind == "kissa" ? "🐱" : "🐶"
-        e.short = "Kaikki annettu ✓"; e.line = e.short
+        e.short = s.l?.all ?? "Kaikki annettu ✓"; e.line = e.short
     }
     return e
 }
@@ -74,7 +87,7 @@ struct MealView: View {
                 if e.line != e.short { Text(e.short).font(.subheadline).foregroundColor(ink) }
                 Spacer(minLength: 0)
                 if family == .systemMedium, let next = e.next, let url = e.url {
-                    Link(destination: url) { Text("\(next) annettu").font(.headline).foregroundColor(.white).frame(maxWidth: .infinity, minHeight: 44).background(brown).cornerRadius(12) }
+                    Link(destination: url) { Text(fill(e.give, next)).font(.headline).foregroundColor(.white).frame(maxWidth: .infinity, minHeight: 44).background(brown).cornerRadius(12) }
                 }
             }.lineLimit(2).minimumScaleFactor(0.8).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }

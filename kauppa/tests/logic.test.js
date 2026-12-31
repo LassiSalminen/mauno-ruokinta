@@ -96,7 +96,7 @@ test('pakkauksen omistajan poisto siirtää varaston, eikä määrä muutu', () 
 
 test('ruokalista on ehjä, ja haku ja viivakoodi löytävät oikean', () => {
   const R = require('../www/ruoat.json'), dog = {}, cat = { kind: 'kissa' }; for (const r of R) { assert.ok(/^(\d{8,14})?$/.test(r[0]) && r[1] && r[2] && 'kc'.includes(r[3]) && L.TYPES[r[4]] && r[5] >= 60 && r[5] <= 450, r.join()); if (r[0]) assert.equal([...r[0].padStart(14, '0')].reduce((a, d, i) => a + d * (i % 2 ? 1 : 3), 0) % 10, 0, r[0]); }
-  assert.equal(new Set(R.map(r => r[0]).filter(Boolean)).size, R.filter(r => r[0]).length);
+  for (const c of [undefined, 'SE', 'GB']) { const x = R.filter(r => r[8] === c); assert.equal(new Set(x.map(r => r[0]).filter(Boolean)).size, x.filter(r => r[0]).length, c); assert.ok(x.length >= 100, c); assert.equal(new Set(x.map(r => r.slice(0, 5).join('|'))).size, x.length); }
   assert.equal(L.findFoods(R, 'jahti vahti energia', dog)[0][5], 414); assert.equal(L.findFoods(R, 'HILLS medium', dog)[0][5], 372); assert.ok(L.findFoods(R, 'purina', dog).every(r => r[3] === 'k')); assert.equal(L.findFoods(R, 'bilanx sterilized', cat).length, 1); assert.deepEqual(L.findFoods(R, '  ', dog), []);
   assert.equal(L.byEan(R, '6417679047719')[2], 'Energia'); assert.equal(L.byEan(R, '052742083667')[2], 'Adult, lohi'); assert.equal(L.byEan(R, '0052742083667')[2], 'Adult, lohi'); for (const [a, b] of [['5700551211874', '5700551211836'], ['6417679487836', '6417679048785']]) assert.deepEqual(L.byEan(R, a).slice(1), L.byEan(R, b).slice(1)); assert.equal(L.findFoods(R, 'jahti viljaton kalkkuna', dog).length, 1); assert.equal(L.byEan(R, '1234567890123'), null); assert.equal(L.byEan(R, ''), null);
 });
@@ -146,5 +146,18 @@ test('raakaruoat: koiralle ja kissalle, SMAAK mukana, ei kahta samaa', () => {
   const foods = JSON.parse(require('node:fs').readFileSync(require('node:path').join(__dirname, '../www/ruoat.json'), 'utf8')), raw = foods.filter(r => r[4] === 'raaka');
   assert.ok(raw.filter(r => r[3] === 'k').length >= 45); assert.ok(raw.filter(r => r[3] === 'c').length >= 9); assert.ok(raw.filter(r => r[1] === 'SMAAK').length >= 12);
   assert.ok(raw.every(r => r[5] >= 100 && r[5] <= 260)); assert.equal(L.byEan(foods, '6430023296472')[2], 'DUO+ Cat, sika ja kana');
-  const own = foods.filter(r => !r[0]).map(r => r.slice(1, 4).join('|')); assert.equal(new Set(own).size, own.length);
+  const own = foods.filter(r => !r[0]).map(r => [...r.slice(1, 5), r[8]].join('|')); assert.equal(new Set(own).size, own.length);
+});
+test('kielet: joka rivillä kaikki kielet ja samat muuttuvat kohdat', () => {
+  const K = require('../www/kielet.js'), ph = s => (s.match(/\{\d\}/g) || []).sort().join('');
+  for (const r of K.rows) { assert.equal(r.length, 5, r[0]); r.forEach(x => { assert.ok(x.trim(), r[0]); assert.equal(ph(x), ph(r[0]), `${r[0]} → ${x}`); }); }
+  assert.equal(new Set(K.rows.map(r => r[0])).size, K.rows.length); assert.equal(K.pick(['de-DE', 'sv-SE']), 'sv'); assert.equal(K.pick(['no']), 'nb'); assert.equal(K.pick(['fr-FR']), 'en'); assert.equal(K.pick(['fi-FI', 'en']), 'fi');
+  // Jokainen koodissa käytetty teksti on sanastossa.
+  const fs = require('node:fs'), src = ['app.js', 'logic.js'].map(f => fs.readFileSync(require('node:path').join(__dirname, '../www', f), 'utf8')).join('\n'), keys = new Set(K.rows.map(r => r[0]));
+  for (const m of src.matchAll(/\bT\('((?:[^'\\]|\\.)*)'/g)) assert.ok(keys.has(m[1]), m[1]);
+});
+test('kielet: ilmoitukset, kupit ja widget ruotsiksi ja englanniksi', () => {
+  const { execFileSync } = require('node:child_process'), run = KIELI => JSON.parse(execFileSync(process.execPath, ['-e', `const L=require('./www/logic.js');const p=L.newPet();p.id='0';p.dog={kind:'koira',name:'Bella',kg:10,age:'aikuinen'};p.meals.forEach(m=>{m.g=50;m.cups=.5});const S={pets:[p],remind:true};const now=+new Date(2026,10,16,6);console.log(JSON.stringify([L.notifications(S,now).slice(0,2).map(x=>x.body),L.cupTxt(1),L.cupTxt(2),L.widget(S,now).l]))`], { cwd: require('node:path').join(__dirname, '..'), env: { ...process.env, KIELI } }));
+  const [n, one, two, l] = run('sv'); assert.deepEqual(n, ['🥣 Frukost: ½ mått', '❓ Har frukost getts? Det är inte markerat än.']); assert.equal(one, '1 mått'); assert.equal(two, '2 mått'); assert.equal(l.given, '{0}: given'); assert.equal(l.care.laake, 'medicin');
+  const e = run('en'); assert.equal(e[0][0], '🥣 Breakfast: ½ cup'); assert.equal(e[2], '2 cups'); assert.equal(e[3].fed, '{0} gave {1} at {2}'); assert.equal(run('fi')[3], undefined);
 });

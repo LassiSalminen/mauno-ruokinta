@@ -34,6 +34,19 @@ public class MealWidget extends AppWidgetProvider {
         return s.has("pets") ? s.getJSONArray("pets") : new JSONArray().put(s);
     }
 
+    /** Muu kieli kuin suomi: sovellus tallentaa tekstit kohtaan "l". Suomeksi kohtaa ei ole. */
+    static String txt(JSONObject s, String key, String fi, Object... a) {
+        JSONObject l = s.optJSONObject("l");
+        String t = l == null ? fi : l.optString(key, fi);
+        for (int i = 0; i < a.length; i++) t = t.replace("{" + i + "}", String.valueOf(a[i]));
+        return t;
+    }
+
+    /** Kellonajat tallennetaan muodossa 17.00, ja osa kielistä näyttää ne muodossa 17:00. */
+    static String clock(JSONObject s, String t) {
+        return t.replaceFirst("^(\\d\\d)\\.(\\d\\d)", "$1" + txt(s, "sep", ".") + "$2");
+    }
+
     private static PendingIntent open(Context c, String url) {
         Intent i = new Intent(url == null ? Intent.ACTION_MAIN : Intent.ACTION_VIEW, url == null ? null : Uri.parse(url), c, MainActivity.class);
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
@@ -42,11 +55,12 @@ public class MealWidget extends AppWidgetProvider {
 
     private static RemoteViews views(Context c) {
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_ateria);
-        String title = c.getString(R.string.app_name), line = c.getString(R.string.widget_avaa), button = null, url = null;
+        String title = c.getString(R.string.app_name), line = c.getString(R.string.widget_avaa), button = null, url = null, give = c.getString(R.string.widget_anna);
         try {
             String raw = c.getSharedPreferences("CapacitorStorage", Context.MODE_PRIVATE).getString("widget", null);
             JSONObject s = raw == null ? null : new JSONObject(raw);
             if (s != null) {
+                give = txt(s, "given", "{0} annettu").replace("{0}", "%s");
                 String day = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(new Date());
                 JSONArray pets = pets(s);
                 boolean many = pets.length() > 1;
@@ -64,20 +78,20 @@ public class MealWidget extends AppWidgetProvider {
                         total++;
                         if (!d.isEmpty()) {
                             given++;
-                            last = "✅ " + m.getString("name") + " " + d;
+                            last = "✅ " + m.getString("name") + " " + clock(s, d);
                         } else if (next == null || m.getString("time").compareTo(next) < 0) {
                             next = m.getString("time");
                             title = pet.getString("dog");
                             button = (many ? title + ": " : "") + (many ? m.getString("name").toLowerCase(Locale.ROOT) : m.getString("name"));
-                            line = m.getString("name") + " klo " + next;
+                            line = txt(s, "at", "{0} klo {1}", m.getString("name"), clock(s, next));
                             url = "com.maunoapp.koira://anna/" + day + "/" + pet.optString("id", "0") + "/" + i;
                         }
                     }
                 }
                 if (url == null) {
                     title = names;
-                    line = c.getString(R.string.widget_kaikki);
-                } else if (many) line += " · annettu " + given + "/" + total;
+                    line = "✅ " + txt(s, "all", "Kaikki ruoat annettu tänään");
+                } else if (many) line += " · " + given + "/" + total;
                 else if (last != null) line = last;
             }
         } catch (Exception e) {
@@ -87,7 +101,7 @@ public class MealWidget extends AppWidgetProvider {
         v.setTextViewText(R.id.w_rivi, line);
         v.setViewVisibility(R.id.w_nappi, url == null ? View.GONE : View.VISIBLE);
         if (url != null) {
-            v.setTextViewText(R.id.w_nappi, c.getString(R.string.widget_anna, button));
+            v.setTextViewText(R.id.w_nappi, give.replace("%s", button));
             v.setOnClickPendingIntent(R.id.w_nappi, open(c, url));
         }
         v.setOnClickPendingIntent(R.id.w_tausta, open(c, null));

@@ -33,12 +33,71 @@ Nomps on Concentricin sovellus.
 
 Ruokamäärä on laskennallinen arvio terveelle aikuiselle koiralle tai kissalle. Pennulle, tiineelle tai sairaalle eläimelle määrä katsotaan ruokapakkauksesta tai kysytään eläinlääkäriltä.
 
+## Englanti (Play: English (United Kingdom), App Store: English)
+- **Nimi (30):** Nomps: Pet Feeding Tracker
+- **Lyhyt kuvaus (80):** Has the dog or cat been fed? The whole family sees who gave the food.
+- **Alaotsikko (30):** Has the pet been fed?
+- **Avainsanat (100):** dog,cat,feeding,tracker,puppy,kitten,pet food,portion,reminder,family,raw food,schedule
+
+Nomps tells you at a glance whether your dog or cat has eaten today.
+
+Tap the meal when you have given the food. That's it.
+
+• As many dogs and cats as you like, all on one screen.
+• Shared bag: food eaten by several pets comes from the same bag.
+• Invite your family with a link. Everyone sees whether the food was given and who gave it. No accounts.
+• Two people can't log the same meal twice.
+• A simple view for a child's phone: big buttons, no settings and no typing.
+• Reminders for medicine, worming, vaccinations and nails.
+• Mealtime reminders. Log the meal straight from the reminder. No reminder if the meal has already been given.
+• Pick the food from a list with popular British brands, or scan the barcode.
+• Use a measuring cup or grams. No weighing needed.
+• An estimate of the right amount, based on species, weight and the energy in the food.
+• See how many days the food will last and get a warning before it runs out.
+• Raw feeders get an evening reminder to thaw tomorrow's food.
+• For dry, wet and raw food, 1–4 meals a day.
+• No third-party ads. If you use Nomps alone, your data stays on your phone.
+
+Nomps is made by Concentric.
+
+The amount is a calculated estimate for a healthy adult dog or cat. For puppies, kittens, pregnant or ill animals, follow the package or ask your vet.
+
+## Ruotsi (Play: svenska, App Store: Swedish)
+- **Nimi (30):** Nomps: mata hund och katt
+- **Lyhyt kuvaus (80):** Har hunden eller katten fått mat? Hela familjen ser vem som gav den.
+- **Alaotsikko (30):** Har djuret fått mat?
+- **Avainsanat (100):** hund,katt,mata,foder,hundfoder,kattfoder,valp,kattunge,råfoder,påminnelse,portion,familj
+
+Nomps visar direkt om din hund eller katt redan har fått mat i dag.
+
+Tryck på måltiden när du har gett maten. Det är allt.
+
+• Så många hundar och katter du vill, på samma skärm.
+• Gemensam påse: maten som flera djur äter dras från samma påse.
+• Bjud in familjen med en länk. Alla ser om maten är given och vem som gav den. Inga konton.
+• Två personer kan inte markera samma måltid två gånger.
+• En enkel vy för barnets telefon: stora knappar, inga inställningar och inget att skriva.
+• Påminnelser om medicin, avmaskning, vaccinationer och klor.
+• Påminnelser vid mattider. Markera måltiden direkt från påminnelsen. Ingen påminnelse om maten redan är given.
+• Välj fodret i en lista med populära svenska märken eller skanna streckkoden.
+• Använd mått eller gram. Inget behöver vägas.
+• En uppskattning av lagom mängd utifrån djurslag, vikt och fodrets energi.
+• Se hur många dagar maten räcker och få en varning innan den tar slut.
+• För dig som ger råfoder: en påminnelse på kvällen om att tina morgondagens mat.
+• För torrfoder, våtfoder och råfoder, 1–4 måltider om dagen.
+• Ingen reklam från andra. Använder du Nomps ensam stannar uppgifterna i telefonen.
+
+Nomps är en app från Concentric.
+
+Mängden är en beräknad uppskattning för en frisk vuxen hund eller katt. För valpar, kattungar, dräktiga eller sjuka djur: följ förpackningen eller fråga en veterinär.
+
 ## Kuvat (kansio `kauppakuvat/`, tehdään komennolla `node scripts/kauppakuvat.mjs`)
 - **Play:** `ikoni-512.png`, `esittelykuva-1024x500.png` ja `puhelin-1…4.png` (1080 × 1920).
+- **Englanti ja ruotsi:** `KIELI=en` ja `KIELI=sv`, kansiot `kauppakuvat/en/` ja `kauppakuvat/sv/`.
 - **App Store** vaatii omat koot, tehdään kun Applen tili on olemassa.
 
 ## Lomakkeiden vastaukset, Google Play
-Vastaukset kuvaavat versiota 0.22.0, jossa ostaminen ei ole käytössä. Tarkista ne uudelleen, kun Premium avataan.
+Vastaukset kuvaavat versiota 0.23.0, jossa ostaminen ei ole käytössä. Tarkista ne uudelleen, kun Premium avataan.
 
 - **Sovelluksen käyttöoikeus:** kaikki toiminnot ovat käytettävissä ilman kirjautumista.
 - **Mainokset:** ei.
