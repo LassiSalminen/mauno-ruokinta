@@ -1,6 +1,6 @@
 // Kaksi puhelinta ja oikea palvelin (palvelin/ portissa 8797)
 const { test, expect } = require('@playwright/test');
-const LIVE = 'https://mauno.tahto.supply', DEV = 'http://127.0.0.1:8797';
+const LIVE = 'https://nomps.concentricapp.com', DEV = 'http://127.0.0.1:8797';
 async function phone(browser, info) {
   const ctx = await browser.newContext({ ...info.project.use, baseURL: 'http://localhost:4180/' }), page = await ctx.newPage(); page.errors = []; page.on('pageerror', e => page.errors.push(e.message)); page.net = true;
   await ctx.route(`${LIVE}/**`, async r => { if (!page.net) return r.abort(); const q = r.request(); if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } }); await r.fulfill({ response: await r.fetch({ url: q.url().replace(LIVE, DEV) }) }).catch(() => {}); });

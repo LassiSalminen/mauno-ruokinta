@@ -1,6 +1,6 @@
 const { test, expect } = require('@playwright/test');
 const NOON = new Date('2026-11-16T12:00:00+02:00');
-test.beforeEach(async ({ page }) => { page.errors = []; page.on('pageerror', e => page.errors.push(e.message)); page.on('console', m => { if (m.type() === 'error' && !/favicon/.test(m.location().url)) page.errors.push(m.text()); }); await page.clock.install({ time: NOON }); page.sent = []; await page.route('https://mauno.tahto.supply/**', r => { const q = r.request(); page.sent.push(`${q.method()} ${new URL(q.url()).pathname} ${q.postData() || ''}`); return q.url().endsWith('/ruoat') ? r.fulfill({ json: page.rows || [], headers: { 'access-control-allow-origin': '*' } }) : q.method() === 'OPTIONS' ? r.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } }) : r.fulfill({ json: { id: 'abcdefabcdefabcd' }, headers: { 'access-control-allow-origin': '*' } }); }); });
+test.beforeEach(async ({ page }) => { page.errors = []; page.on('pageerror', e => page.errors.push(e.message)); page.on('console', m => { if (m.type() === 'error' && !/favicon/.test(m.location().url)) page.errors.push(m.text()); }); await page.clock.install({ time: NOON }); page.sent = []; await page.route('https://nomps.concentricapp.com/**', r => { const q = r.request(); page.sent.push(`${q.method()} ${new URL(q.url()).pathname} ${q.postData() || ''}`); return q.url().endsWith('/ruoat') ? r.fulfill({ json: page.rows || [], headers: { 'access-control-allow-origin': '*' } }) : q.method() === 'OPTIONS' ? r.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } }) : r.fulfill({ json: { id: 'abcdefabcdefabcd' }, headers: { 'access-control-allow-origin': '*' } }); }); });
 test.afterEach(async ({ page }) => { expect(page.errors).toEqual([]); });
 async function start(page) {
   await page.goto('./'); await expect(page.locator('#miss')).toBeEmpty();
@@ -46,7 +46,7 @@ test('keskiyön yli auki ollut näkymä vaihtuu uuteen päivään', async ({ pag
 test('kaiken voi poistaa, ja verkosta haetaan vain ruokalista', async ({ page }) => {
   const out = []; page.on('request', r => { if (!r.url().startsWith('http://localhost') && !r.url().startsWith('data:')) out.push(r.url()); });
   await start(page); await page.click('[data-go=settings]'); await page.click('#wipe'); await page.click('#modalForm .pri');
-  await expect(page.locator('h1')).toHaveText('Kuka syö?'); await page.reload(); await expect(page.locator('h1')).toHaveText('Kuka syö?'); expect([...new Set(out)]).toEqual(['https://mauno.tahto.supply/ruoat']); expect(new Set(page.sent)).toEqual(new Set(['GET /ruoat ']));
+  await expect(page.locator('h1')).toHaveText('Kuka syö?'); await page.reload(); await expect(page.locator('h1')).toHaveText('Kuka syö?'); expect([...new Set(out)]).toEqual(['https://nomps.concentricapp.com/ruoat']); expect(new Set(page.sent)).toEqual(new Set(['GET /ruoat ']));
 });
 test('kuvakaappaukset ja leveys 320 px', async ({ page }) => {
   const shot = n => page.screenshot({ path: `kuvat/${n}.png` });
@@ -172,7 +172,7 @@ test('paino: punnitus piirtää käyrän ja säilyy', async ({ page }) => {
 });
 
 test('pieni puhelin ja hidas verkko: Jatka näkyy aina, ruokalista tulee heti ja vihje pysyy ensimmäiseen ruokaan', async ({ page }) => {
-  await page.setViewportSize({ width: 360, height: 640 }); await page.route('https://mauno.tahto.supply/**', () => {}); await page.goto('./'); const next = page.locator('#next'); await expect(page.locator('#joinBtn')).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 360, height: 640 }); await page.route('https://nomps.concentricapp.com/**', () => {}); await page.goto('./'); const next = page.locator('#next'); await expect(page.locator('#joinBtn')).toBeInViewport({ ratio: 1 });
   await expect(next).toBeInViewport({ ratio: 1 }); await page.fill('[name=name]', 'Musti'); await page.fill('[name=kg]', '12,5'); await next.click(); await expect(page.locator('[data-brand]').first()).toBeVisible({ timeout: 2000 }); await expect(next).toBeInViewport({ ratio: 1 }); await page.screenshot({ path: 'kuvat/40-pieni-ruoka.png' });
   await next.click(); await expect(next).toBeInViewport({ ratio: 1 }); await next.click(); const hint = page.getByText('Paina ateriaa, kun olet antanut ruoan.'); await expect(hint).toBeVisible(); await page.locator('[data-meal="0"]').click(); await expect(hint).toHaveCount(0);
 });

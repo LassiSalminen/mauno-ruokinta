@@ -12,4 +12,4 @@ if (!id) { console.error('Tietokantaa ei löytynyt luonnin jälkeen.'); process.
 writeFileSync(conf, readFileSync(conf, 'utf8').replace(ZERO, id));
 wr(['d1', 'migrations', 'apply', 'mauno-db', '--remote']);
 wr(['deploy']);
-console.log('\nValmis: https://mauno.tahto.supply/tietosuoja');
+console.log('\nValmis: https://nomps.concentricapp.com/tietosuoja');

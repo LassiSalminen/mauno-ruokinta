@@ -10,7 +10,7 @@ const OUT = K === 'fi' ? 'kauppakuvat' : `kauppakuvat/${K}`, NOW = new Date('202
 await mkdir(OUT, { recursive: true });
 const b = await chromium.launch({ executablePath: process.env.CHROME || undefined }), c = await b.newContext({ viewport: { width: 380, height: 700 }, deviceScaleFactor: 3, locale: loc, timezoneId: 'Europe/Helsinki' }), p = await c.newPage();
 p.setDefaultTimeout(8000); await p.clock.install({ time: NOW });
-await p.route('https://mauno.tahto.supply/**', () => {});
+await p.route('https://nomps.concentricapp.com/**', () => {});
 const form = async (name, kg) => { await p.fill('[name=name]', name); await p.fill('[name=kg]', kg); await p.click('#next'); await p.click('#next'); await p.click('[data-chips=mode] [data-v=g]'); await p.click('#next'); };
 await p.goto('http://localhost:4180/'); await form(pets[0], '12,5');
 await p.click('[data-act=bag]'); await p.fill('[name=kg]', '12'); await p.click('#modalForm .pri');

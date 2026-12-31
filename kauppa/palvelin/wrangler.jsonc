@@ -4,7 +4,8 @@
   "compatibility_date": "2026-12-01",
   "rules": [{ "type": "Text", "globs": ["**/*.html"] }],
   "workers_dev": false,
-  "routes": [{ "pattern": "mauno.tahto.supply", "custom_domain": true }],
+  // Vanhaa osoitetta käyttävät versioon 0.23.0 asti asennetut sovellukset ja lähetetyt kutsut: älä poista sitä.
+  "routes": [{ "pattern": "nomps.concentricapp.com", "custom_domain": true }, { "pattern": "mauno.tahto.supply", "custom_domain": true }],
   // julkaise.mjs täyttää tietokannan tunnuksen ensimmäisellä kerralla
   "d1_databases": [{ "binding": "DB", "database_name": "mauno-db", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }],
   "ratelimits": [{ "name": "RAJA", "namespace_id": "4711", "simple": { "limit": 60, "period": 60 } }],

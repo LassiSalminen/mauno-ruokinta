@@ -1,7 +1,7 @@
 /* Nomps – käyttöliittymä. Tiedot pysyvät tässä laitteessa, ellei käyttäjä jaa niitä perheelle. */
 'use strict';
 (async () => {
-const L = window.Logic, KEY = 'mauno-v1', API = 'https://mauno.tahto.supply';
+const L = window.Logic, KEY = 'mauno-v1', API = 'https://nomps.concentricapp.com';
 const $ = id => document.getElementById(id), app = $('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const { T, LANG, LOC, SEP, COUNTRY, dayMonth } = Kielet;
@@ -590,7 +590,7 @@ function settings() {
     ${premCard()}
     <section class="card"><h2>${LANG === 'en' ? T('Kieli') : `${T('Kieli')} · Language`}</h2><div class="chips" id="kieli">${Object.entries(Kielet.NAMES).map(([k, t]) => `<button type="button" class="chip" lang="${k}" data-v="${k}" aria-pressed="${k === LANG}">${t}</button>`).join('')}</div></section>
     <section class="card"><h2>${T('Tietosi')}</h2><p class="note">${S.fam ? T('Tiedot ovat perheenne puhelimissa ja palvelimella EU:ssa. Kun viimeinen aikuinen poistuu perheestä, ne poistetaan palvelimelta.') : T('Lemmikkien tiedot ovat vain tässä puhelimessa.')}</p><div class="links">${docLinks()}</div><button class="line danger" id="wipe">${T('Poista kaikki tiedot')}</button></section>
-    <p class="by">Nomps 0.23.0<br><span>by <img src="concentric.svg" alt="Concentric" width="156" height="26"></span></p>`;
+    <p class="by">Nomps 0.23.1<br><span>by <img src="concentric.svg" alt="Concentric" width="156" height="26"></span></p>`;
   app.innerHTML = `<header class="top">${BACK}<div><h1>${T('Asetukset')}</h1></div></header>${pet}${p && many() ? `<button class="line danger" data-act="remove">${T('Poista lemmikki')}</button>` : common()}`;
   if (p) {
     bind(settings, () => { $('ok').disabled = !readyAll(); $('miss').textContent = PARTS.map(missing).filter(Boolean).join(' '); });

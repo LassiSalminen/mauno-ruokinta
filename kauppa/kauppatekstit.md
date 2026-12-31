@@ -97,7 +97,7 @@ Mängden är en beräknad uppskattning för en frisk vuxen hund eller katt. För
 - **App Store** vaatii omat koot, tehdään kun Applen tili on olemassa.
 
 ## Lomakkeiden vastaukset, Google Play
-Vastaukset kuvaavat versiota 0.23.0, jossa ostaminen ei ole käytössä. Tarkista ne uudelleen, kun Premium avataan.
+Vastaukset kuvaavat versiota 0.23.1, jossa ostaminen ei ole käytössä. Tarkista ne uudelleen, kun Premium avataan.
 
 - **Sovelluksen käyttöoikeus:** kaikki toiminnot ovat käytettävissä ilman kirjautumista.
 - **Mainokset:** ei.
@@ -129,7 +129,7 @@ Vastaukset kuvaavat versiota 0.23.0, jossa ostaminen ei ole käytössä. Tarkist
 - Ei Kids-luokkaan, ikäraja 4+.
 
 ## Osoitteet
-- **Tietosuojaseloste:** https://mauno.tahto.supply/tietosuoja
+- **Tietosuojaseloste:** https://nomps.concentricapp.com/tietosuoja
 
 ## Ennen lähettämistä
 1. Toiminimi, Y-tunnus ja Google Playn yritystili.

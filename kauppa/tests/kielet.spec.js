@@ -5,7 +5,7 @@ for (const [l, locale] of [['en', 'en-GB'], ['sv', 'sv-SE'], ['nb', 'nb-NO'], ['
   test.use({ locale, viewport: { width: 320, height: 640 } });
   test(`${l}: koko sovellus tällä kielellä`, async ({ page }) => {
     const errors = []; page.on('pageerror', e => errors.push(e.message)); await page.clock.install({ time: new Date('2026-11-16T12:00:00+02:00') });
-    await page.route('https://mauno.tahto.supply/**', r => r.fulfill({ json: r.request().url().endsWith('/ruoat') ? [] : { id: 'abcdefabcdefabcd' }, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } }));
+    await page.route('https://nomps.concentricapp.com/**', r => r.fulfill({ json: r.request().url().endsWith('/ruoat') ? [] : { id: 'abcdefabcdefabcd' }, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } }));
     const c = ORDER.indexOf(l) + 1, bad = new Set(rows.filter(r => r[0] !== r[c] && !rows.some(x => x[c] === r[0]) && !/^(ja|Medicin|Senior)$/.test(r[0])).map(r => r[0])), found = new Set();
     const T = k => rows.find(r => r[0] === k)[c];
     const look = async name => {
@@ -31,7 +31,7 @@ for (const [l, locale] of [['en', 'en-GB'], ['sv', 'sv-SE'], ['nb', 'nb-NO'], ['
 });
 
 for (const [locale, own, other] of [['sv-SE', 'Bozita', 'Harringtons'], ['en-GB', 'Harringtons', 'Doggy'], ['fi-FI', 'Hau-Hau', 'Wagg']]) test(`oman maan ruoat ensin: ${locale}`, async ({ browser }) => {
-  const c = await browser.newContext({ locale }), p = await c.newPage(); await p.route('https://mauno.tahto.supply/**', r => r.abort());
+  const c = await browser.newContext({ locale }), p = await c.newPage(); await p.route('https://nomps.concentricapp.com/**', r => r.abort());
   await p.goto('/'); await p.fill('[name=name]', 'Rex'); await p.fill('[name=kg]', '12'); await p.click('#next');
   await expect(p.locator('#hits')).toContainText(own); await expect(p.locator('#hits')).not.toContainText(other);
   // Toisen maan ruoka löytyy silti nimellä, ja arvio kerrotaan
@@ -40,7 +40,7 @@ for (const [locale, own, other] of [['sv-SE', 'Bozita', 'Harringtons'], ['en-GB'
 
 test('vanhempi palvelinlista ei poista sovelluksen omia ruokia, ja ylläpidon lisäys näkyy', async ({ browser }) => {
   const c = await browser.newContext({ locale: 'sv-SE' }), p = await c.newPage();
-  await p.route('https://mauno.tahto.supply/**', r => r.fulfill({ json: [['', 'Hau-Hau', 'Vanha', 'k', 'kuiva', 380], ['', 'Lassin merkki', 'Uusi', 'k', 'kuiva', 350, 0, '']] }));
+  await p.route('https://nomps.concentricapp.com/**', r => r.fulfill({ json: [['', 'Hau-Hau', 'Vanha', 'k', 'kuiva', 380], ['', 'Lassin merkki', 'Uusi', 'k', 'kuiva', 350, 0, '']] }));
   await p.goto('/'); await p.fill('[name=name]', 'Rex'); await p.fill('[name=kg]', '12'); await p.click('#next');
   await expect(p.locator('#hits')).toContainText('Bozita'); await expect(p.locator('#hits')).toContainText('Lassin merkki'); await c.close();
 });
