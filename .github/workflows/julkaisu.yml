@@ -1,0 +1,47 @@
+# Julkaisee Nompsin perhejaon palvelimen (kauppa/palvelin) ilman Lassin konetta. Käynnistyy, kun testattu commit työnnetään
+# haaraan "julkaisu" (vain Lassin luvalla). Haara "julkaisu-koe" ajaa saman julkaisematta mitään.
+# Vaatii GitHubin salaisuuden CLOUDFLARE_API_TOKEN.
+name: Palvelimen julkaisu
+on:
+  push:
+    branches: [julkaisu, julkaisu-koe]
+permissions:
+  contents: read
+concurrency: { group: julkaisu, cancel-in-progress: false }
+defaults:
+  run: { working-directory: kauppa/palvelin }
+jobs:
+  julkaisu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env: { WRANGLER_SEND_METRICS: "false" }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm, cache-dependency-path: kauppa/palvelin/package-lock.json }
+      - run: npm ci
+      - name: Testit
+        run: |
+          (npm run dev > /tmp/dev.log 2>&1 &)
+          for i in $(seq 40); do curl -s -o /dev/null http://127.0.0.1:8797/ && break; sleep 1; done
+          npm test
+      - name: Koe ilman julkaisua
+        if: github.ref_name != 'julkaisu'
+        run: npx wrangler deploy --dry-run
+      - name: Julkaisu
+        if: github.ref_name == 'julkaisu'
+        env: { CLOUDFLARE_API_TOKEN: "${{ secrets.CLOUDFLARE_API_TOKEN }}" }
+        run: |
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "::error::Salaisuus CLOUDFLARE_API_TOKEN puuttuu"; exit 1; }
+          # Tunnus kuuluu yhteen Cloudflare-tiliin. Jos tilejä on enemmän, ei arvata.
+          export CLOUDFLARE_ACCOUNT_ID=$(curl -sS https://api.cloudflare.com/client/v4/accounts -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" | jq -r 'if (.result|length)==1 then .result[0].id else empty end')
+          [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || { echo "::error::Cloudflare ei hyväksynyt tunnusta tai tilejä on monta"; exit 1; }
+          echo "::add-mask::$CLOUDFLARE_ACCOUNT_ID"
+          # julkaise.mjs loisi puuttuvan kannan. Täällä se olisi aina virhe: uusi kanta olisi tyhjä.
+          npx wrangler d1 list --json | grep -q '"mauno-db"' || { echo "::error::Tietokantaa mauno-db ei löydy, mitään ei julkaistu"; exit 1; }
+          npm run julkaise
+      - name: Tarkistus
+        run: |
+          for h in nomps.concentricapp.com mauno.tahto.supply; do
+            curl -fsS --retry 8 --retry-all-errors --retry-delay 10 -o /dev/null -w "$h/ruoat %{http_code}\n" "https://$h/ruoat"
+          done
